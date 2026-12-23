@@ -337,7 +337,7 @@ class LiveSessionControllerIT extends LiveSessionITSupport {
             throws Exception {
         LiveSessionDto session = createSession(createTeam("Encoded too large", authToken), false);
         String body = JsonMapper.builder().build().writeValueAsString(
-                new LiveSnapshotRequest(1L, LiveSnapshotFixtures.oversizedMatch("live-snap")));
+                new LiveSnapshotRequest(1L, LiveSnapshotFixtures.oversizedMatch("live-snap", 42L)));
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port
                         + "/api/v1/live-sessions/" + session.sessionId() + "/sn%61pshot"))
                 .header("Authorization", "Bearer " + authToken)

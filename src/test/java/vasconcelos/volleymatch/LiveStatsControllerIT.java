@@ -693,7 +693,7 @@ class LiveStatsControllerIT extends BaseIT {
                 .header("Authorization", "Bearer " + authToken)
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
                 .POST(HttpRequest.BodyPublishers.ofString(
-                        JSON.writeValueAsString(LiveSnapshotFixtures.realisticMatch("post-encoded-ok", 5, 100))))
+                        JSON.writeValueAsString(LiveSnapshotFixtures.realisticMatch("post-encoded-ok", ownTeamId, 5, 100))))
                 .build();
 
         HttpResponse<String> response = send(request);
@@ -704,7 +704,7 @@ class LiveStatsControllerIT extends BaseIT {
 
     @Test
     void should_return201_when_posted_realistic_five_set_match_with_hundred_events_per_set() {
-        LiveStatsRequest request = LiveSnapshotFixtures.realisticMatch("post-realistic-5x100", 5, 100);
+        LiveStatsRequest request = LiveSnapshotFixtures.realisticMatch("post-realistic-5x100", ownTeamId, 5, 100);
 
         ResponseEntity<ApiResponse> post = restTemplate.exchange("/api/v1/matches/post-realistic-5x100/live-stats",
                 HttpMethod.POST, authEntity(request), ApiResponse.class);
@@ -716,7 +716,7 @@ class LiveStatsControllerIT extends BaseIT {
 
     @Test
     void should_return201_when_posted_extreme_match_of_ten_sets_with_three_hundred_events_per_set() {
-        LiveStatsRequest request = LiveSnapshotFixtures.realisticMatch("post-extreme-10x300", 10, 300);
+        LiveStatsRequest request = LiveSnapshotFixtures.realisticMatch("post-extreme-10x300", ownTeamId, 10, 300);
 
         ResponseEntity<ApiResponse> post = restTemplate.exchange("/api/v1/matches/post-extreme-10x300/live-stats",
                 HttpMethod.POST, authEntity(request), ApiResponse.class);
@@ -742,8 +742,8 @@ class LiveStatsControllerIT extends BaseIT {
      * JSON of a valid, persistable match (short title, realistic events) that exceeds 1 MiB only by its number of
      * events: without the size limit it would be stored (201), so "nothing persisted" is due to the limit.
      */
-    private static String oversizedBody(String matchId) {
-        String body = JSON.writeValueAsString(LiveSnapshotFixtures.oversizedMatch(matchId));
+    private String oversizedBody(String matchId) {
+        String body = JSON.writeValueAsString(LiveSnapshotFixtures.oversizedMatch(matchId, ownTeamId));
         assertThat(body.getBytes(StandardCharsets.UTF_8).length).isGreaterThan(ONE_MEGABYTE);
         return body;
     }

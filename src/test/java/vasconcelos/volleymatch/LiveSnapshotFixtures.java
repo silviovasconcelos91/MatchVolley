@@ -113,7 +113,7 @@ final class LiveSnapshotFixtures {
      * (named player, trajectory), opponent points and neutral actions, with real-looking ids and epoch-ms timestamps.
      * Valid and persistable: passes {@code LiveStatsPayloadValidator}, all strings fit their columns.
      */
-    static LiveStatsRequest realisticMatch(String matchId, int setCount, int eventsPerSet) {
+    static LiveStatsRequest realisticMatch(String matchId, Long teamId, int setCount, int eventsPerSet) {
         long ts = 1_749_131_100_000L;
         List<LiveSetDto> sets = new ArrayList<>();
         for (int setNumber = 1; setNumber <= setCount; setNumber++) {
@@ -124,13 +124,13 @@ final class LiveSnapshotFixtures {
             }
             sets.add(set(setNumber, Side.mine, events));
         }
-        return new LiveStatsRequest(matchId, 42L, "Les Lynx de Villeurbanne", "VSL vs Grenoble Volley Université",
+        return new LiveStatsRequest(matchId, teamId, "Les Lynx de Villeurbanne", "VSL vs Grenoble Volley Université",
                 "home", Instant.parse("2026-06-05T14:45:00.000Z"), new SetsWonDto(3, 2), sets);
     }
 
     /** Valid, persistable match whose JSON exceeds 1 MiB (10 sets × 360 events ≈ 1.14 MB): only the size is wrong. */
-    static LiveStatsRequest oversizedMatch(String matchId) {
-        return realisticMatch(matchId, 10, 360);
+    static LiveStatsRequest oversizedMatch(String matchId, Long teamId) {
+        return realisticMatch(matchId, teamId, 10, 360);
     }
 
     private static LiveEventDto realisticEvent(int seq, long ts) {
