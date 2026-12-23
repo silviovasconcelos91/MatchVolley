@@ -23,8 +23,8 @@ class DataIsolationIT extends BaseIT {
 
     @Test
     void should_notSeeOtherUsersTeams_when_queryingTeams() {
-        String tokenA = registerAndLogin("iso_user_a@test.com", "isousera", "pass123");
-        String tokenB = registerAndLogin("iso_user_b@test.com", "isouserb", "pass123");
+        String tokenA = registerAndLogin("iso_user_a@test.com", "isousera", PASSWORD);
+        String tokenB = registerAndLogin("iso_user_b@test.com", "isouserb", PASSWORD);
 
         restTemplate.exchange("/api/v1/teams", HttpMethod.POST,
                 authEntity(new CreateTeamRequest("Team A Only", "Paris", "blue"), tokenA),
@@ -42,8 +42,8 @@ class DataIsolationIT extends BaseIT {
 
     @Test
     void should_return404_when_accessingOtherUsersTeam() {
-        String tokenA = registerAndLogin("iso_owner_a@test.com", "isoownera", "pass123");
-        String tokenB = registerAndLogin("iso_owner_b@test.com", "isoownerb", "pass123");
+        String tokenA = registerAndLogin("iso_owner_a@test.com", "isoownera", PASSWORD);
+        String tokenB = registerAndLogin("iso_owner_b@test.com", "isoownerb", PASSWORD);
 
         ResponseEntity<ApiResponse<TeamDto>> createResponse = restTemplate.exchange(
                 "/api/v1/teams", HttpMethod.POST,

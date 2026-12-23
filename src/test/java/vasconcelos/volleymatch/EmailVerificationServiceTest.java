@@ -6,7 +6,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import vasconcelos.volleymatch.exception.EmailNotVerifiedException;
-import vasconcelos.volleymatch.exception.RateLimitException;
 import vasconcelos.volleymatch.exception.TokenExpiredException;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.model.user.EmailVerificationToken;
@@ -47,6 +46,7 @@ class EmailVerificationServiceTest {
     @Test
     void should_createTokenAndSendEmail_when_sendVerification() {
         AppUser user = AppUser.builder().email("test@test.com").pseudo("test").password("pass").build();
+        when(resendEmailService.sendVerificationEmail(any(), any())).thenReturn(true);
         when(tokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         emailVerificationService.sendVerification(user);
@@ -120,26 +120,27 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void should_throwNotFound_when_resendForUnknownEmail() {
+    void should_sendNothing_when_resendForUnknownEmail() {
         when(appUserRepository.findByEmail("unknown@test.com")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> emailVerificationService.resendVerification("unknown@test.com"))
-                .isInstanceOf(NoSuchElementException.class);
+        emailVerificationService.resendVerification("unknown@test.com");
+
+        verify(resendEmailService, never()).sendVerificationEmail(any(), any());
     }
 
     @Test
-    void should_throwAlreadyVerified_when_resendForVerifiedUser() {
+    void should_sendNothing_when_resendForVerifiedUser() {
         AppUser user = AppUser.builder().email("t@t.com").pseudo("t").password("p")
                 .emailVerified(true).build();
         when(appUserRepository.findByEmail("t@t.com")).thenReturn(Optional.of(user));
 
-        assertThatThrownBy(() -> emailVerificationService.resendVerification("t@t.com"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("already verified");
+        emailVerificationService.resendVerification("t@t.com");
+
+        verify(resendEmailService, never()).sendVerificationEmail(any(), any());
     }
 
     @Test
-    void should_throwRateLimit_when_resendTooSoon() {
+    void should_sendNothing_when_resendTooSoon() {
         AppUser user = AppUser.builder().email("t@t.com").pseudo("t").password("p").build();
         EmailVerificationToken token = EmailVerificationToken.builder()
                 .token(UUID.randomUUID()).user(user)
@@ -150,8 +151,9 @@ class EmailVerificationServiceTest {
         when(appUserRepository.findByEmail("t@t.com")).thenReturn(Optional.of(user));
         when(tokenRepository.findByUser(user)).thenReturn(Optional.of(token));
 
-        assertThatThrownBy(() -> emailVerificationService.resendVerification("t@t.com"))
-                .isInstanceOf(RateLimitException.class);
+        emailVerificationService.resendVerification("t@t.com");
+
+        verify(resendEmailService, never()).sendVerificationEmail(any(), any());
     }
 
     @Test
@@ -165,7 +167,7 @@ class EmailVerificationServiceTest {
                 .build();
         when(appUserRepository.findByEmail("t@t.com")).thenReturn(Optional.of(user));
         when(tokenRepository.findByUser(user)).thenReturn(Optional.of(token));
-        when(tokenRepository.save(any())).thenReturn(token);
+        when(resendEmailService.sendVerificationEmail(any(), any())).thenReturn(true);
 
         emailVerificationService.resendVerification("t@t.com");
 
@@ -202,6 +204,7 @@ class EmailVerificationServiceTest {
 
     @Test
     void should_createAndSendEmail_when_resendWithNoExistingToken() {
+        when(resendEmailService.sendVerificationEmail(any(), any())).thenReturn(true);
         AppUser user = AppUser.builder().email("t@t.com").pseudo("t").password("p").build();
         when(appUserRepository.findByEmail("t@t.com")).thenReturn(Optional.of(user));
         when(tokenRepository.findByUser(user)).thenReturn(Optional.empty());
@@ -225,7 +228,7 @@ class EmailVerificationServiceTest {
                 .verified(false)
                 .build();
         when(tokenRepository.findByUser(user)).thenReturn(Optional.of(token));
-        when(tokenRepository.save(any())).thenReturn(token);
+        when(resendEmailService.sendVerificationEmail(any(), any())).thenReturn(true);
 
         assertThatThrownBy(() -> emailVerificationService.attemptResendOnLogin(user))
                 .isInstanceOf(EmailNotVerifiedException.class);
@@ -233,5 +236,24 @@ class EmailVerificationServiceTest {
         verify(resendEmailService).sendVerificationEmail(
                 eq("t@t.com"),
                 contains("auth:verify?token="));
+    }
+
+    /** Resend outage: the link the user already has must keep working, and a retry must not hit the cooldown. */
+    @Test
+    void should_keep_previous_token_and_cooldown_when_email_cannot_be_sent() {
+        UUID previous = UUID.randomUUID();
+        LocalDateTime lastSentAt = LocalDateTime.now().minusHours(2);
+        AppUser user = AppUser.builder().email("t@t.com").pseudo("t").password("p").build();
+        EmailVerificationToken token = EmailVerificationToken.builder()
+                .token(previous).user(user).expiresAt(LocalDateTime.now().plusHours(10)).lastSentAt(lastSentAt).build();
+        when(tokenRepository.findByUser(user)).thenReturn(Optional.of(token));
+        when(resendEmailService.sendVerificationEmail(any(), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> emailVerificationService.attemptResendOnLogin(user))
+                .isInstanceOf(EmailNotVerifiedException.class);
+
+        assertThat(token.getToken()).isEqualTo(previous);
+        assertThat(token.getLastSentAt()).isEqualTo(lastSentAt);
+        verify(tokenRepository, never()).save(any());
     }
 }

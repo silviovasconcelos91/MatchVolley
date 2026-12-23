@@ -7,7 +7,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import vasconcelos.volleymatch.service.ResendEmailService;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -38,8 +38,7 @@ class ResendEmailServiceTest {
                 .andRespond(withUnauthorizedRequest());
         ResendEmailService resend = service(true, "");
 
-        assertThatCode(() -> resend.sendVerificationEmail("user@test.com", "http://link"))
-                .doesNotThrowAnyException();
+        assertThat(resend.sendVerificationEmail("user@test.com", "http://link")).isFalse();
         server.verify();
     }
 
@@ -49,7 +48,7 @@ class ResendEmailServiceTest {
                 .andExpect(jsonPath("$.to[0]").value("user@test.com"))
                 .andRespond(withSuccess());
 
-        service(true, "").sendVerificationEmail("user@test.com", "http://link");
+        assertThat(service(true, "").sendVerificationEmail("user@test.com", "http://link")).isTrue();
 
         server.verify();
     }
@@ -67,7 +66,7 @@ class ResendEmailServiceTest {
 
     @Test
     void should_notCallResend_when_disabled() {
-        service(false, "").sendVerificationEmail("user@test.com", "http://link");
+        assertThat(service(false, "").sendVerificationEmail("user@test.com", "http://link")).isFalse();
 
         server.verify();
     }

@@ -279,7 +279,7 @@ Seul `showPlayerNames` est modifiable (les autres champs sont ignorés). Autoris
 Si la session appartient à l'utilisateur : `matchId` est enregistré sur la session et elle passe en `ENDED` (comme `:end`).
 Si l'ID est inconnu, expiré ou appartient à un autre utilisateur, il est **ignoré** : le match est quand même enregistré (`201`). Sans ce champ, le comportement est inchangé.
 
-Le payload est validé avec les **mêmes règles** que `PUT …/snapshot` (voir « Règles de validation (`400`) ») : un payload invalide renvoie `400` et rien n'est enregistré (ni match, ni clôture de session).
+Le payload est validé avec les **mêmes règles** que `PUT …/snapshot` (voir « Règles de validation (`400`) ») : un payload invalide renvoie `400`, un `teamId` d'un autre utilisateur `404`, et rien n'est enregistré (ni match, ni clôture de session).
 
 ---
 

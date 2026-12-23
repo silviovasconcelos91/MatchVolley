@@ -8,7 +8,5 @@ public record TeamPlayerDto(
         Long id,
         String name,
         List<VolleyPosition> roles,
-        Integer numero,
-        Integer age,
-        String taille
+        Integer numero
 ) {}

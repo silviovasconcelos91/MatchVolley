@@ -72,10 +72,12 @@ public class Player {
     private List<Team> teams = new ArrayList<>();
 
     public void addTeam(Team team) {
-        this.teams.add(team);
+        if (!teams.contains(team)) {
+            teams.add(team);
+        }
     }
 
     public void removeTeam(Team team) {
-        this.teams.remove(team);
+        teams.remove(team);
     }
 }

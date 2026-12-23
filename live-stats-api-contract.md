@@ -14,8 +14,9 @@ Content-Type: application/json
 | Code | Cas |
 |---|---|
 | `201` | Match enregistré |
-| `400` | Payload invalide : mêmes règles que `PUT /live-sessions/{id}/snapshot` (voir `live-overlay-api-doc.md`, « Règles de validation »), dont les règles du malus et du temps mort (voir « Règles dérivées »). Rien n'est enregistré. Réponse enveloppée `{ "data": null, "message": "...", "status": 400 }`. Valeur hors vocabulaire ou de mauvais type : `"message": "Invalid value 'MINE' at sets[0].events[2].team"` (chemin JSON, indices compris) ; JSON illisible : `"Malformed JSON request body"` |
+| `400` | Payload invalide : mêmes règles que `PUT /live-sessions/{id}/snapshot` (voir `live-overlay-api-doc.md`, « Règles de validation »), dont les règles du malus et du temps mort (voir « Règles dérivées »). Rien n'est enregistré. Réponse enveloppée `{ "data": null, "message": "...", "status": 400 }`. Valeur hors vocabulaire ou de mauvais type : `"message": "Invalid value 'MINE' at sets[0].events[2].team"` (chemin JSON, indices compris) ; JSON illisible : `"Malformed JSON request body"`. En plus des règles du snapshot, `matchId`, `teamId`, `teamName`, `recordedAt`, `setsWon.mine`, `setsWon.opp` et, par set, `scoreTeam` et `scoreOpp` sont requis |
 | `401` | Token absent ou invalide |
+| `404` | `teamId` inconnu ou appartenant à un autre utilisateur : `Team not found: <id>`. Rien n'est enregistré |
 | `409` | `matchId` déjà enregistré |
 | `413` | Body > 1 Mo, rien n'est enregistré (même limite que `PUT /live-sessions/{id}/snapshot`). Réponse : `{ "data": null, "message": "Request body exceeds 1 MB", "status": 413 }`. Un match réel en est loin (~320 octets par event, soit ~3 000 events) |
 

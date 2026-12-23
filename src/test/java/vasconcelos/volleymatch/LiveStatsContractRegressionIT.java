@@ -33,7 +33,9 @@ class LiveStatsContractRegressionIT extends LiveSessionITSupport {
     @ValueSource(strings = {"contract-example", "timeout-malus"})
     void should_return_same_live_stats_and_analysis_json_as_before_when_contract_payload_is_posted(String fixture)
             throws IOException {
-        JsonNode request = resource(fixture + "-request.json");
+        Long teamId = createTeam("Regression " + fixture, authToken);
+        ObjectNode request = (ObjectNode) resource(fixture + "-request.json");
+        request.put("teamId", teamId);
         String matchId = request.get("matchId").asString();
 
         ResponseEntity<String> post = restTemplate.exchange("/api/v1/matches/" + matchId + "/live-stats",
@@ -44,7 +46,10 @@ class LiveStatsContractRegressionIT extends LiveSessionITSupport {
                 "/api/v1/matches/" + matchId + "/live-stats/analysis", HttpMethod.GET, authEntity(), String.class);
 
         assertThat(post.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(data(stats)).isEqualTo(resource(fixture + "-live-stats.json"));
+        ObjectNode expectedStats = (ObjectNode) resource(fixture + "-live-stats.json");
+        expectedStats.put("teamId", teamId);
+        assertThat(data(stats).get("teamId").asLong()).isEqualTo(teamId);
+        assertThat(JSON.readTree(data(stats).toString())).isEqualTo(JSON.readTree(expectedStats.toString()));
         assertThat(data(analysis)).isEqualTo(resource(fixture + "-analysis.json"));
     }
 

@@ -53,6 +53,29 @@ public class LiveStatsPayloadValidator {
         }
     }
 
+    /**
+     * Final match submission: same rules as a snapshot, plus the fields a stored match cannot do without (a snapshot
+     * may still miss them while the match is being played).
+     */
+    public void validateFinal(LiveStatsRequest payload) {
+        validate(payload);
+        RequestChecks.requireText(payload.matchId(), "matchId");
+        RequestChecks.require(payload.teamId(), "teamId");
+        // Blank accepted: older teams may have a blank name, and no route renames them.
+        RequestChecks.require(payload.teamName(), "teamName");
+        RequestChecks.requireMaxLength(payload.teamName(), "teamName", RequestChecks.MAX_TEXT_LENGTH);
+        RequestChecks.requireMaxLength(payload.title(), "title", RequestChecks.MAX_TEXT_LENGTH);
+        RequestChecks.require(payload.recordedAt(), "recordedAt");
+        if (payload.setsWon() == null || payload.setsWon().mine() == null || payload.setsWon().opp() == null) {
+            throw new BadRequestException("setsWon.mine and setsWon.opp are required");
+        }
+        for (LiveSetDto set : payload.sets()) {
+            if (set.scoreTeam() == null || set.scoreOpp() == null) {
+                throw new BadRequestException("set " + set.setNumber() + ": scoreTeam and scoreOpp are required");
+            }
+        }
+    }
+
     private void validateSet(LiveSetDto set, Set<Integer> setNumbers) {
         if (set == null) {
             throw new BadRequestException("set must not be null");

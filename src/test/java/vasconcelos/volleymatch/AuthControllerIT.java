@@ -22,7 +22,9 @@ import vasconcelos.volleymatch.dto.common.ApiResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// Every test logs in from the same IP: the auth rate limit has its own test (AuthRateLimitIT).
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "app.auth.rate-limit-per-minute=100000")
 @AutoConfigureTestRestTemplate
 @ActiveProfiles("test")
 class AuthControllerIT {
@@ -32,7 +34,7 @@ class AuthControllerIT {
 
     @Test
     void should_return201AndUser_when_registerWithValidData() {
-        RegisterRequest req = new RegisterRequest("auth_it_1@test.com", "authuser1", "pass123");
+        RegisterRequest req = new RegisterRequest("auth_it_1@test.com", "authuser1", "password123");
         ResponseEntity<ApiResponse<UserResponse>> resp = restTemplate.exchange(
                 "/api/v1/auth:register", HttpMethod.POST, new HttpEntity<>(req),
                 new ParameterizedTypeReference<>() {});
@@ -43,9 +45,9 @@ class AuthControllerIT {
 
     @Test
     void should_return409_when_emailAlreadyExists() {
-        RegisterRequest req = new RegisterRequest("dup_email@test.com", "dupuser", "pass123");
+        RegisterRequest req = new RegisterRequest("dup_email@test.com", "dupuser", "password123");
         restTemplate.postForEntity("/api/v1/auth:register", req, ApiResponse.class);
-        RegisterRequest dup = new RegisterRequest("dup_email@test.com", "otheruser", "pass123");
+        RegisterRequest dup = new RegisterRequest("dup_email@test.com", "otheruser", "password123");
         ResponseEntity<ApiResponse> resp = restTemplate.postForEntity("/api/v1/auth:register", dup, ApiResponse.class);
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
@@ -63,10 +65,10 @@ class AuthControllerIT {
     @Test
     void should_return200AndTokens_when_loginWithValidCredentials() {
         restTemplate.postForEntity("/api/v1/auth:register",
-                new RegisterRequest("login_it@test.com", "loginuser", "pass123"), ApiResponse.class);
+                new RegisterRequest("login_it@test.com", "loginuser", "password123"), ApiResponse.class);
         ResponseEntity<ApiResponse<AuthResponse>> resp = restTemplate.exchange(
                 "/api/v1/auth:login", HttpMethod.POST,
-                new HttpEntity<>(new LoginRequest("login_it@test.com", "pass123")),
+                new HttpEntity<>(new LoginRequest("login_it@test.com", "password123")),
                 new ParameterizedTypeReference<>() {});
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(resp.getBody().data().accessToken()).isNotBlank();
@@ -76,10 +78,10 @@ class AuthControllerIT {
     @Test
     void should_return200AndNewTokens_when_refreshWithValidToken() {
         restTemplate.postForEntity("/api/v1/auth:register",
-                new RegisterRequest("refresh_it@test.com", "refreshuser", "pass123"), ApiResponse.class);
+                new RegisterRequest("refresh_it@test.com", "refreshuser", "password123"), ApiResponse.class);
         ResponseEntity<ApiResponse<AuthResponse>> loginResp = restTemplate.exchange(
                 "/api/v1/auth:login", HttpMethod.POST,
-                new HttpEntity<>(new LoginRequest("refresh_it@test.com", "pass123")),
+                new HttpEntity<>(new LoginRequest("refresh_it@test.com", "password123")),
                 new ParameterizedTypeReference<>() {});
         String refreshToken = loginResp.getBody().data().refreshToken();
 
@@ -95,7 +97,7 @@ class AuthControllerIT {
     @Test
     void should_return400AndSameMessage_when_loginWithWrongPassword() {
         restTemplate.postForEntity("/api/v1/auth:register",
-                new RegisterRequest("badpwd_it@test.com", "badpwduser", "pass123"), ApiResponse.class);
+                new RegisterRequest("badpwd_it@test.com", "badpwduser", "password123"), ApiResponse.class);
         ResponseEntity<ApiResponse> resp = restTemplate.postForEntity(
                 "/api/v1/auth:login", new LoginRequest("badpwd_it@test.com", "wrongpassword"), ApiResponse.class);
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -105,7 +107,7 @@ class AuthControllerIT {
     @Test
     void should_return400AndSameMessage_when_loginWithUnknownEmail() {
         ResponseEntity<ApiResponse> resp = restTemplate.postForEntity(
-                "/api/v1/auth:login", new LoginRequest("nobody@nowhere.com", "pass123"), ApiResponse.class);
+                "/api/v1/auth:login", new LoginRequest("nobody@nowhere.com", "password123"), ApiResponse.class);
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(resp.getBody().message()).isEqualTo("Mauvais email ou mot de passe");
     }
@@ -113,10 +115,10 @@ class AuthControllerIT {
     @Test
     void should_return200_when_logout() {
         restTemplate.postForEntity("/api/v1/auth:register",
-                new RegisterRequest("logout_it@test.com", "logoutuser", "pass123"), ApiResponse.class);
+                new RegisterRequest("logout_it@test.com", "logoutuser", "password123"), ApiResponse.class);
         ResponseEntity<ApiResponse<AuthResponse>> loginResp = restTemplate.exchange(
                 "/api/v1/auth:login", HttpMethod.POST,
-                new HttpEntity<>(new LoginRequest("logout_it@test.com", "pass123")),
+                new HttpEntity<>(new LoginRequest("logout_it@test.com", "password123")),
                 new ParameterizedTypeReference<>() {});
         String refreshToken = loginResp.getBody().data().refreshToken();
 

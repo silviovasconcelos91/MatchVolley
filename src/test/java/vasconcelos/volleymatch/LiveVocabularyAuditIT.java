@@ -85,9 +85,9 @@ class LiveVocabularyAuditIT extends LiveSessionITSupport {
         assertThat(after.get(2) - before.get(2)).isEqualTo(2);
     }
 
-    /** Posts a valid match (team id that no team has), then overwrites its stored events with raw JSON. */
+    /** Posts a valid match, then overwrites its stored events with raw JSON. */
     private void plantStoredEvents(String events) {
-        LiveStatsRequest request = new LiveStatsRequest(MATCH_ID, -1L, "Les Lynx", "Audit", "home",
+        LiveStatsRequest request = new LiveStatsRequest(MATCH_ID, createTeam("Audit", authToken), "Les Lynx", "Audit", "home",
                 Instant.parse("2026-06-05T14:45:00.000Z"), new SetsWonDto(0, 0), List.of(
                 LiveSnapshotFixtures.set(1, Side.mine, List.of(LiveSnapshotFixtures.attackPoint(1, 3L, 7, "Dupont")))));
         ResponseEntity<ApiResponse> post = restTemplate.exchange("/api/v1/matches/" + MATCH_ID + "/live-stats",

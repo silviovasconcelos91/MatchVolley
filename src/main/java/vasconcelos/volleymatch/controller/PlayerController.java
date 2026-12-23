@@ -1,7 +1,6 @@
 package vasconcelos.volleymatch.controller;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vasconcelos.volleymatch.dto.common.ApiResponse;
+import vasconcelos.volleymatch.dto.common.ApiResponses;
 import vasconcelos.volleymatch.dto.player.CreatePlayerRequest;
 import vasconcelos.volleymatch.dto.player.PlayerDto;
 import vasconcelos.volleymatch.dto.player.PlayerSeasonStatsResponse;
@@ -31,21 +31,13 @@ public class PlayerController {
     @GetMapping
     public ResponseEntity<ApiResponse<List<PlayerDto>>> getAllPlayers() {
         List<PlayerDto> players = playerService.getAllPlayers();
-        return ResponseEntity.ok(ApiResponse.<List<PlayerDto>>builder()
-                .data(players)
-                .message("Players retrieved successfully")
-                .status(HttpStatus.OK.value())
-                .build());
+        return ApiResponses.ok(players, "Players retrieved successfully");
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<PlayerDto>> getPlayer(@PathVariable Long id) {
         PlayerDto player = playerService.getPlayer(id);
-        return ResponseEntity.ok(ApiResponse.<PlayerDto>builder()
-                .data(player)
-                .message("Player retrieved successfully")
-                .status(HttpStatus.OK.value())
-                .build());
+        return ApiResponses.ok(player, "Player retrieved successfully");
     }
 
     @GetMapping("/{id}/season-stats")
@@ -53,22 +45,13 @@ public class PlayerController {
             @PathVariable Long id,
             @RequestParam Long teamId) {
         PlayerSeasonStatsResponse stats = playerService.getPlayerSeasonStats(id, teamId);
-        return ResponseEntity.ok(ApiResponse.<PlayerSeasonStatsResponse>builder()
-                .data(stats)
-                .message("Player season stats retrieved successfully")
-                .status(HttpStatus.OK.value())
-                .build());
+        return ApiResponses.ok(stats, "Player season stats retrieved successfully");
     }
 
     @PostMapping
     public ResponseEntity<ApiResponse<PlayerDto>> createPlayer(@RequestBody CreatePlayerRequest request) {
         PlayerDto created = playerService.createPlayer(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.<PlayerDto>builder()
-                        .data(created)
-                        .message("Player created successfully")
-                        .status(HttpStatus.CREATED.value())
-                        .build());
+        return ApiResponses.created(created, "Player created successfully");
     }
 
     @PutMapping("/{id}")
@@ -76,20 +59,12 @@ public class PlayerController {
             @PathVariable Long id,
             @RequestBody UpdatePlayerRequest request) {
         PlayerDto updated = playerService.updatePlayer(id, request);
-        return ResponseEntity.ok(ApiResponse.<PlayerDto>builder()
-                .data(updated)
-                .message("Player updated successfully")
-                .status(HttpStatus.OK.value())
-                .build());
+        return ApiResponses.ok(updated, "Player updated successfully");
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deletePlayer(@PathVariable Long id) {
         playerService.deletePlayer(id);
-        return ResponseEntity.ok(ApiResponse.<Void>builder()
-                .data(null)
-                .message("Player deleted successfully")
-                .status(HttpStatus.OK.value())
-                .build());
+        return ApiResponses.ok(null, "Player deleted successfully");
     }
 }

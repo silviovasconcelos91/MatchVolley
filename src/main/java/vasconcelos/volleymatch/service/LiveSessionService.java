@@ -38,7 +38,6 @@ public class LiveSessionService {
     static final Duration LIVE_TTL = Duration.ofHours(12);
     static final Duration ENDED_TTL = Duration.ofHours(24);
     static final int MAX_CODE_ATTEMPTS = 10;
-    private static final int MAX_TITLE_LENGTH = 255;
 
     private final LiveSessionRepository liveSessionRepository;
     private final TeamRepository teamRepository;
@@ -76,7 +75,7 @@ public class LiveSessionService {
     }
 
     public LiveSnapshotResponse updateSnapshot(UUID sessionId, LiveSnapshotRequest request) {
-        if (request == null || request.revision() == null || request.revision() < 1) {
+        if (request.revision() == null || request.revision() < 1) {
             throw new BadRequestException("revision is required and must be >= 1");
         }
         AppUser user = authService.getCurrentUser();
@@ -108,9 +107,7 @@ public class LiveSessionService {
     }
 
     public LiveSessionDto update(UUID sessionId, UpdateLiveSessionRequest request) {
-        if (request == null || request.showPlayerNames() == null) {
-            throw new BadRequestException("showPlayerNames is required");
-        }
+        RequestChecks.require(request.showPlayerNames(), "showPlayerNames");
         AppUser user = authService.getCurrentUser();
         LiveSession session = loadOwned(sessionId, user);
         session.setShowPlayerNames(request.showPlayerNames());
@@ -175,12 +172,8 @@ public class LiveSessionService {
     }
 
     private void validateCreate(CreateLiveSessionRequest request) {
-        if (request == null || request.teamId() == null) {
-            throw new BadRequestException("teamId is required");
-        }
-        if (request.title() == null || request.title().isBlank() || request.title().length() > MAX_TITLE_LENGTH) {
-            throw new BadRequestException("title is required (max " + MAX_TITLE_LENGTH + " chars)");
-        }
+        RequestChecks.require(request.teamId(), "teamId");
+        RequestChecks.requireText(request.title(), "title");
         if (request.venue() == null || !LiveStatsPayloadValidator.VENUES.contains(request.venue())) {
             throw new BadRequestException("venue must be 'home' or 'away'");
         }

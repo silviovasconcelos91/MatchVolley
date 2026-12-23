@@ -9,11 +9,11 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import vasconcelos.volleymatch.dto.live.LiveSetDto;
 import vasconcelos.volleymatch.dto.live.LiveStatsRequest;
 import vasconcelos.volleymatch.dto.live.LiveStatsResponse;
 import vasconcelos.volleymatch.dto.live.LiveStatsSavedResponse;
 import vasconcelos.volleymatch.dto.live.SetsWonDto;
+import vasconcelos.volleymatch.exception.ConflictException;
 import vasconcelos.volleymatch.exception.BadRequestException;
 import vasconcelos.volleymatch.mapper.LiveStatsMapper;
 import vasconcelos.volleymatch.model.match.Match;
@@ -23,6 +23,7 @@ import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.repository.MatchRepository;
+import vasconcelos.volleymatch.repository.TeamRepository;
 import vasconcelos.volleymatch.service.AuthService;
 import vasconcelos.volleymatch.service.LiveSessionService;
 import vasconcelos.volleymatch.service.LiveStatsPayloadValidator;
@@ -53,6 +54,9 @@ class LiveStatsServiceTest {
     private MatchLiveSessionRepository liveSessionRepository;
 
     @Mock
+    private TeamRepository teamRepository;
+
+    @Mock
     private LiveStatsMapper liveStatsMapper;
 
     @Mock
@@ -74,6 +78,7 @@ class LiveStatsServiceTest {
         testUser = AppUser.builder()
                 .email("test@test.com").pseudo("test").password("hashed").build();
         when(authService.getCurrentUser()).thenReturn(testUser);
+        when(teamRepository.existsByIdAndUser(42L, testUser)).thenReturn(true);
     }
 
     @Test
@@ -118,7 +123,7 @@ class LiveStatsServiceTest {
         when(matchRepository.existsById("match-dup")).thenReturn(true);
 
         assertThatThrownBy(() -> liveStatsService.saveLiveStats(request))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("match-dup");
     }
 

@@ -74,7 +74,7 @@ public class SecurityConfig {
         config.setAllowedOriginPatterns(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("Authorization"));
+        config.setExposedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.RETRY_AFTER));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 
@@ -84,7 +84,7 @@ public class SecurityConfig {
         publicConfig.setAllowedOriginPatterns(allowedOrigins);
         publicConfig.setAllowedMethods(List.of("GET", "OPTIONS"));
         publicConfig.setAllowedHeaders(List.of(HttpHeaders.IF_NONE_MATCH, HttpHeaders.CONTENT_TYPE));
-        publicConfig.setExposedHeaders(List.of(HttpHeaders.ETAG));
+        publicConfig.setExposedHeaders(List.of(HttpHeaders.ETAG, HttpHeaders.RETRY_AFTER));
         publicConfig.setAllowCredentials(false);
         publicConfig.setMaxAge(3600L);
 

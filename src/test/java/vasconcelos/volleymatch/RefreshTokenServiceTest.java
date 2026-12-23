@@ -3,19 +3,27 @@ package vasconcelos.volleymatch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import vasconcelos.volleymatch.exception.ConflictException;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.model.user.RefreshToken;
 import vasconcelos.volleymatch.repository.RefreshTokenRepository;
 import vasconcelos.volleymatch.service.RefreshTokenService;
+import vasconcelos.volleymatch.service.RefreshTokenService.IssuedToken;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,12 +49,15 @@ class RefreshTokenServiceTest {
     void should_createRefreshToken_when_userProvided() {
         when(refreshTokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        RefreshToken token = refreshTokenService.create(testUser);
+        IssuedToken issued = refreshTokenService.create(testUser);
 
-        assertThat(token.getToken()).isNotBlank();
-        assertThat(token.getUser()).isEqualTo(testUser);
-        assertThat(token.isRevoked()).isFalse();
-        assertThat(token.getExpiresAt()).isAfter(LocalDateTime.now());
+        ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenRepository).save(saved.capture());
+        assertThat(issued.value()).isNotBlank();
+        assertThat(issued.user()).isEqualTo(testUser);
+        assertThat(saved.getValue().getToken()).isEqualTo(sha256(issued.value()));
+        assertThat(saved.getValue().isRevoked()).isFalse();
+        assertThat(saved.getValue().getExpiresAt()).isAfter(LocalDateTime.now());
     }
 
     @Test
@@ -57,14 +68,14 @@ class RefreshTokenServiceTest {
                 .expiresAt(LocalDateTime.now().plusDays(30))
                 .revoked(false)
                 .build();
-        when(refreshTokenRepository.findByToken("old-token")).thenReturn(Optional.of(existing));
+        when(refreshTokenRepository.findByToken(sha256("old-token"))).thenReturn(Optional.of(existing));
         when(refreshTokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        RefreshToken newToken = refreshTokenService.rotate("old-token");
+        IssuedToken newToken = refreshTokenService.rotate("old-token");
 
         assertThat(existing.isRevoked()).isTrue();
-        assertThat(newToken.getToken()).isNotEqualTo("old-token");
-        assertThat(newToken.getUser()).isEqualTo(testUser);
+        assertThat(newToken.value()).isNotEqualTo("old-token");
+        assertThat(newToken.user()).isEqualTo(testUser);
     }
 
     @Test
@@ -75,10 +86,10 @@ class RefreshTokenServiceTest {
                 .expiresAt(LocalDateTime.now().plusDays(30))
                 .revoked(true)
                 .build();
-        when(refreshTokenRepository.findByToken("revoked-token")).thenReturn(Optional.of(revoked));
+        when(refreshTokenRepository.findByToken(sha256("revoked-token"))).thenReturn(Optional.of(revoked));
 
         assertThatThrownBy(() -> refreshTokenService.rotate("revoked-token"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("revoked");
     }
 
@@ -90,18 +101,27 @@ class RefreshTokenServiceTest {
                 .expiresAt(LocalDateTime.now().minusDays(1))
                 .revoked(false)
                 .build();
-        when(refreshTokenRepository.findByToken("expired-token")).thenReturn(Optional.of(expired));
+        when(refreshTokenRepository.findByToken(sha256("expired-token"))).thenReturn(Optional.of(expired));
 
         assertThatThrownBy(() -> refreshTokenService.rotate("expired-token"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("expired");
     }
 
     @Test
     void should_throwException_when_tokenNotFound() {
-        when(refreshTokenRepository.findByToken("missing")).thenReturn(Optional.empty());
+        when(refreshTokenRepository.findByToken(sha256("missing"))).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> refreshTokenService.rotate("missing"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(ConflictException.class);
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

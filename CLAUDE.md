@@ -49,19 +49,20 @@ docker compose up -d postgres        # DB de dev (:5432)
 - Tout changement de schéma = nouvelle migration `V{n+1}__description.sql`. Ne jamais modifier une migration existante.
 - Prod en `ddl-auto=validate` : entité et migration doivent correspondre exactement.
 - Attention : les tests utilisent `create-drop` avec Flyway désactivé → une migration cassée **n'est pas détectée par les tests**. Relire le SQL avec soin.
-- Associations `LAZY` par défaut (vérifié par `EntityFetchTypeTest`).
+- Collections `LAZY` ; `@ManyToOne` et `@OneToOne` en `EAGER` explicite, car la native image ne sait pas créer de proxy à l'exécution (vérifié par `EntityFetchTypeTest`).
 
 **Sécurité / multi-tenant**
 - Toute donnée (team, player, match, live session) appartient à un utilisateur. Chaque requête doit filtrer par l'utilisateur courant — un user ne doit jamais voir les données d'un autre (`DataIsolationIT`).
-- Endpoints publics uniquement sous `/api/v1/public/**` (rate-limités). Tout le reste exige un JWT.
+- Endpoints publics uniquement sous `/api/v1/public/**` et `/api/v1/auth:*`. `RateLimitFilter` limite `/public/**`, `auth:login`, `auth:register` et `auth:resend-verification` ; toute nouvelle route publique doit y être ajoutée. Tout le reste exige un JWT.
 
 **API**
 - Préfixe `/api/v1`.
 - CRUD : REST classique → `GET /teams`, `POST /teams`, `PUT /teams/{id}`, `DELETE /teams/{id}`.
 - Actions non-CRUD : style Google `ressource:action` → `/auth:login`, `/teams/{id}:assignPlayers`, `/live-sessions/{id}:end`.
 - Toute réponse enveloppée dans `ApiResponse<T>` `{ data, message, status }`, erreurs comprises (exception connue : 401 de Spring Security, renvoyé brut par `SecurityConfig`).
-- Erreurs : lever une exception de `exception/` (ou en créer une), mappée dans `GlobalExceptionHandler`. Pas de `ResponseEntity` d'erreur construit à la main dans les controllers.
-- Codes utilisés : 200, 201, 400, 401, 403, 404, 409, 410 (session live terminée), 413, 429.
+- Erreurs : lever une exception de `exception/` (ou en créer une), mappée dans `GlobalExceptionHandler`. Pas de `ResponseEntity` d'erreur construit à la main dans les controllers. Conflit métier : `ConflictException`, jamais `IllegalArgumentException` (non mappée : 500).
+- Réponses construites avec `ApiResponses.ok` / `created` / `error`.
+- Codes utilisés : 200, 201, 400, 401, 403, 404, 409, 410 (session live terminée), 413, 415, 429.
 - Changement de contrat API → mettre à jour le doc `.md` correspondant à la racine (consommé par le front).
 
 **Native image (GraalVM)** — piège principal, la CI casse sinon

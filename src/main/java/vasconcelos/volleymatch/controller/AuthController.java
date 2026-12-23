@@ -1,7 +1,6 @@
 package vasconcelos.volleymatch.controller;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +15,7 @@ import vasconcelos.volleymatch.dto.auth.RegisterRequest;
 import vasconcelos.volleymatch.dto.auth.ResendVerificationRequest;
 import vasconcelos.volleymatch.dto.auth.UserResponse;
 import vasconcelos.volleymatch.dto.common.ApiResponse;
+import vasconcelos.volleymatch.dto.common.ApiResponses;
 import vasconcelos.volleymatch.service.AuthService;
 import vasconcelos.volleymatch.service.EmailVerificationService;
 
@@ -32,46 +32,37 @@ public class AuthController {
     @PostMapping("/auth:register")
     public ResponseEntity<ApiResponse<UserResponse>> register(@RequestBody RegisterRequest request) {
         UserResponse user = authService.register(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.<UserResponse>builder()
-                        .data(user)
-                        .message("User registered. Check your email to verify your account.")
-                        .status(201).build());
+        return ApiResponses.created(user, "User registered. Check your email to verify your account.");
     }
 
     @PostMapping("/auth:login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@RequestBody LoginRequest request) {
         AuthResponse auth = authService.login(request);
-        return ResponseEntity.ok(ApiResponse.<AuthResponse>builder()
-                .data(auth).message("Login successful").status(200).build());
+        return ApiResponses.ok(auth, "Login successful");
     }
 
     @PostMapping("/auth:refresh")
     public ResponseEntity<ApiResponse<AuthResponse>> refresh(@RequestBody RefreshRequest request) {
         AuthResponse auth = authService.refresh(request.refreshToken());
-        return ResponseEntity.ok(ApiResponse.<AuthResponse>builder()
-                .data(auth).message("Token refreshed").status(200).build());
+        return ApiResponses.ok(auth, "Token refreshed");
     }
 
     @PostMapping("/auth:logout")
     public ResponseEntity<ApiResponse<Void>> logout(@RequestBody RefreshRequest request) {
         authService.logout(request.refreshToken());
-        return ResponseEntity.ok(ApiResponse.<Void>builder()
-                .data(null).message("Logged out").status(200).build());
+        return ApiResponses.ok(null, "Logged out");
     }
 
     @GetMapping("/auth:verify")
     public ResponseEntity<ApiResponse<Void>> verify(@RequestParam UUID token) {
         emailVerificationService.verify(token);
-        return ResponseEntity.ok(ApiResponse.<Void>builder()
-                .data(null).message("Email verified successfully").status(200).build());
+        return ApiResponses.ok(null, "Email verified successfully");
     }
 
     @PostMapping("/auth:resend-verification")
     public ResponseEntity<ApiResponse<Void>> resendVerification(
             @RequestBody ResendVerificationRequest request) {
         emailVerificationService.resendVerification(request.email());
-        return ResponseEntity.ok(ApiResponse.<Void>builder()
-                .data(null).message("Verification email sent").status(200).build());
+        return ApiResponses.ok(null, "If this account is awaiting verification, an email has been sent");
     }
 }

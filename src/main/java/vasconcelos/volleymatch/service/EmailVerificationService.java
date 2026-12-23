@@ -4,7 +4,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vasconcelos.volleymatch.exception.EmailNotVerifiedException;
-import vasconcelos.volleymatch.exception.RateLimitException;
 import vasconcelos.volleymatch.exception.TokenExpiredException;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.model.user.EmailVerificationToken;
@@ -12,13 +11,13 @@ import vasconcelos.volleymatch.repository.AppUserRepository;
 import vasconcelos.volleymatch.repository.EmailVerificationTokenRepository;
 
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.UUID;
 
 @Service
 public class EmailVerificationService {
+
+    private static final int COOLDOWN_HOURS = 1;
 
     private final EmailVerificationTokenRepository tokenRepository;
     private final AppUserRepository appUserRepository;
@@ -38,20 +37,8 @@ public class EmailVerificationService {
 
     @Transactional
     public void sendVerification(AppUser user) {
-        Optional<EmailVerificationToken> existing = tokenRepository.findByUser(user);
-        if (existing.isPresent()) {
-            refreshAndSend(existing.get(), user.getEmail());
-            return;
-        }
-        UUID tokenValue = UUID.randomUUID();
-        EmailVerificationToken token = EmailVerificationToken.builder()
-                .token(tokenValue)
-                .user(user)
-                .expiresAt(LocalDateTime.now().plusHours(24))
-                .lastSentAt(LocalDateTime.now())
-                .build();
-        tokenRepository.save(token);
-        resendEmailService.sendVerificationEmail(user.getEmail(), buildLink(tokenValue));
+        renewAndSend(tokenRepository.findByUser(user)
+                .orElseGet(() -> EmailVerificationToken.builder().user(user).build()));
     }
 
     @Transactional
@@ -68,38 +55,41 @@ public class EmailVerificationService {
         appUserRepository.save(user);
     }
 
+    /**
+     * Sends a new link when the account exists, is unverified and out of cooldown. Silent otherwise: this public
+     * endpoint must not tell whether an email has an account.
+     */
     @Transactional
     public void resendVerification(String email) {
-        AppUser user = appUserRepository.findByEmail(email)
-                .orElseThrow(() -> new NoSuchElementException("User not found"));
-        if (user.isEmailVerified())
-            throw new IllegalArgumentException("Email already verified");
-        Optional<EmailVerificationToken> existing = tokenRepository.findByUser(user);
-        if (existing.isPresent() && isInCooldown(existing.get()))
-            throw new RateLimitException(
-                    "Please wait before requesting another verification email",
-                    cooldownSecondsRemaining(existing.get()));
-        if (existing.isEmpty()) {
-            sendVerification(user);
-        } else {
-            refreshAndSend(existing.get(), user.getEmail());
-        }
+        appUserRepository.findByEmail(email)
+                .filter(user -> !user.isEmailVerified())
+                .filter(user -> tokenRepository.findByUser(user).filter(this::isInCooldown).isEmpty())
+                .ifPresent(this::sendVerification);
     }
 
-    @Transactional
+    /** Always throws: {@code noRollbackFor} keeps the token whose link has just been emailed. */
+    @Transactional(noRollbackFor = EmailNotVerifiedException.class)
     public void attemptResendOnLogin(AppUser user) {
         tokenRepository.findByUser(user)
                 .filter(token -> !isInCooldown(token))
-                .ifPresent(token -> refreshAndSend(token, user.getEmail()));
+                .ifPresent(this::renewAndSend);
         throw new EmailNotVerifiedException("Please verify your email before logging in");
     }
 
-    private void refreshAndSend(EmailVerificationToken token, String email) {
-        token.setToken(UUID.randomUUID());
-        token.setExpiresAt(LocalDateTime.now().plusHours(24));
-        token.setLastSentAt(LocalDateTime.now());
-        tokenRepository.save(token);
-        resendEmailService.sendVerificationEmail(email, buildLink(token.getToken()));
+    /**
+     * When the email cannot be sent, a link already received stays valid and no cooldown starts, so the user can
+     * retry at once.
+     */
+    private void renewAndSend(EmailVerificationToken token) {
+        UUID newValue = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now();
+        boolean sent = resendEmailService.sendVerificationEmail(token.getUser().getEmail(), buildLink(newValue));
+        if (sent || token.getToken() == null) {
+            token.setToken(newValue);
+            token.setExpiresAt(now.plusHours(24));
+            token.setLastSentAt(sent ? now : now.minusHours(COOLDOWN_HOURS));
+            tokenRepository.save(token);
+        }
     }
 
     private String buildLink(UUID tokenValue) {
@@ -107,10 +97,6 @@ public class EmailVerificationService {
     }
 
     private boolean isInCooldown(EmailVerificationToken token) {
-        return token.getLastSentAt().isAfter(LocalDateTime.now().minusHours(1));
-    }
-
-    private long cooldownSecondsRemaining(EmailVerificationToken token) {
-        return ChronoUnit.SECONDS.between(LocalDateTime.now(), token.getLastSentAt().plusHours(1));
+        return token.getLastSentAt().isAfter(LocalDateTime.now().minusHours(COOLDOWN_HOURS));
     }
 }

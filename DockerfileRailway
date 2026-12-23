@@ -1,5 +1,7 @@
 FROM debian:bookworm-slim
 WORKDIR /app
-COPY target/volleymatch .
+COPY --chmod=755 target/volleymatch .
+# Unprivileged user (nobody): the application only writes to /tmp.
+USER 65534:65534
 EXPOSE 8080
 ENTRYPOINT ["./volleymatch", "--spring.profiles.active=prod"]

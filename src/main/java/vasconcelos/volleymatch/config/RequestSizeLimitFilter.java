@@ -7,15 +7,9 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.server.PathContainer;
-import org.springframework.http.server.RequestPath;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.util.pattern.PathPattern;
-import org.springframework.web.util.pattern.PathPatternParser;
 import vasconcelos.volleymatch.exception.PayloadTooLargeException;
 
 import java.io.BufferedReader;
@@ -23,51 +17,32 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 /**
- * Caps the bodies of the two live payload uploads at 1 MB (413): the live snapshot
- * ({@code PUT /live-sessions/{id}/snapshot}) and the final match submission
- * ({@code POST /matches/{matchId}/live-stats}). Both carry the same payload contract.
+ * Caps every request body at 1 MB (413). The live payloads are the largest legitimate ones; elsewhere, and first on
+ * the unauthenticated auth endpoints, a larger body could only exhaust memory.
  * Rejects early on Content-Length and guards chunked bodies by counting bytes while they are read.
- * <p>
- * Routes are matched like Spring MVC does ({@link PathPattern} on the percent-decoded path within the
- * application), so an encoded variant such as {@code /live-st%61ts}, which MVC routes to the same handler,
- * cannot bypass the limit.
+ * Multipart bodies, which no endpoint uses, are refused (415): the container parses them without going through the
+ * counted stream.
  */
 @Component
-public class LivePayloadSizeFilter extends OncePerRequestFilter {
+public class RequestSizeLimitFilter extends OncePerRequestFilter {
 
     static final long MAX_BYTES = 1024L * 1024L;
     private static final String TOO_LARGE_MESSAGE = "Request body exceeds 1 MB";
-    private static final PathPattern SNAPSHOT_PATH =
-            PathPatternParser.defaultInstance.parse("/api/v1/live-sessions/{sessionId}/snapshot");
-    private static final PathPattern LIVE_STATS_PATH =
-            PathPatternParser.defaultInstance.parse("/api/v1/matches/{matchId}/live-stats");
-
-    @Override
-    protected boolean shouldNotFilter(HttpServletRequest request) {
-        String method = request.getMethod();
-        PathPattern upload;
-        if (HttpMethod.PUT.matches(method)) {
-            upload = SNAPSHOT_PATH;
-        } else if (HttpMethod.POST.matches(method)) {
-            upload = LIVE_STATS_PATH;
-        } else {
-            return true;
-        }
-        PathContainer path = RequestPath.parse(request.getRequestURI(), request.getContextPath())
-                .pathWithinApplication();
-        return !upload.matches(path);
-    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
+        String contentType = request.getContentType();
+        if (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
+            ErrorEnvelope.write(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Multipart requests are not supported");
+            return;
+        }
         if (request.getContentLengthLong() > MAX_BYTES) {
-            response.setStatus(HttpStatus.CONTENT_TOO_LARGE.value());
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write("{\"data\":null,\"message\":\"" + TOO_LARGE_MESSAGE + "\",\"status\":413}");
+            ErrorEnvelope.write(response, HttpStatus.CONTENT_TOO_LARGE, TOO_LARGE_MESSAGE);
             return;
         }
         filterChain.doFilter(new LimitedRequest(request), response);

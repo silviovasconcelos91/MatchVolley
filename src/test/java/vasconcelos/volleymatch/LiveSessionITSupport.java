@@ -47,10 +47,10 @@ abstract class LiveSessionITSupport extends BaseIT {
     }
 
     protected String registerAndLogin(String email, String pseudo) {
-        restTemplate.postForEntity("/api/v1/auth:register", new RegisterRequest(email, pseudo, "pass123"), ApiResponse.class);
+        restTemplate.postForEntity("/api/v1/auth:register", new RegisterRequest(email, pseudo, PASSWORD), ApiResponse.class);
         ResponseEntity<ApiResponse<AuthResponse>> resp = restTemplate.exchange(
                 "/api/v1/auth:login", HttpMethod.POST,
-                new HttpEntity<>(new LoginRequest(email, "pass123")),
+                new HttpEntity<>(new LoginRequest(email, PASSWORD)),
                 new ParameterizedTypeReference<>() {});
         return resp.getBody().data().accessToken();
     }

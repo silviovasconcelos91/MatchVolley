@@ -31,8 +31,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
+import static vasconcelos.volleymatch.service.LiveEventRules.eventsOf;
 import static vasconcelos.volleymatch.service.LiveEventRules.isMyPlayerAction;
 import static vasconcelos.volleymatch.service.LiveEventRules.nameOf;
+import static vasconcelos.volleymatch.service.LiveEventRules.playerActionsOf;
 
 @Service
 @RequiredArgsConstructor
@@ -49,12 +51,12 @@ public class LiveStatsAnalysisService {
                 .orElseThrow(() -> new NoSuchElementException("Match not found: " + matchId));
 
         List<LiveEventDto> allEvents = session.getSets().stream()
-                .flatMap(s -> s.getEvents() == null ? java.util.stream.Stream.empty() : s.getEvents().stream())
+                .flatMap(set -> eventsOf(set).stream())
                 .toList();
 
         List<LiveSetAnalysisDto> sets = session.getSets().stream()
                 .map(se -> {
-                    List<LiveEventDto> events = se.getEvents() == null ? List.of() : se.getEvents();
+                    List<LiveEventDto> events = eventsOf(se);
                     // One replay (one sort) per set feeds timeline, timeouts and start score.
                     LiveSetReplay replay = LiveSetReplay.of(events);
                     return new LiveSetAnalysisDto(
@@ -77,9 +79,7 @@ public class LiveStatsAnalysisService {
 
     public LiveScopeStatsDto computeScopeStats(List<LiveEventDto> events) {
         List<LiveEventDto> mine = events.stream()
-                .filter(e -> e.team() == Side.mine
-                        && !LiveEventRules.isTimeout(e)
-                        && !LiveEventRules.isMalus(e))
+                .filter(e -> e.team() == Side.mine && !LiveEventRules.isTeamEvent(e))
                 .toList();
         return new LiveScopeStatsDto(
                 computeActions(mine),
@@ -116,7 +116,7 @@ public class LiveStatsAnalysisService {
             switch (category) {
                 case point -> points.add(dto);
                 case fault -> faults.add(dto);
-                default      -> neutral.add(dto);
+                default -> neutral.add(dto);
             }
         }
         return new LiveActionStatsDto(points, faults, neutral);
@@ -208,8 +208,7 @@ public class LiveStatsAnalysisService {
 
         Map<Long, LivePlayerDto> playerMap = new LinkedHashMap<>();
         for (MatchLiveSetEvent se : sets) {
-            if (se.getEvents() == null) continue;
-            for (LiveEventDto e : se.getEvents()) {
+            for (LiveEventDto e : eventsOf(se)) {
                 if (isMyPlayerAction(e)) {
                     playerMap.putIfAbsent(e.player().id(), e.player());
                 }
@@ -224,10 +223,7 @@ public class LiveStatsAnalysisService {
             List<LiveEventDto> allPlayerEvents = new ArrayList<>();
 
             for (MatchLiveSetEvent se : sets) {
-                if (se.getEvents() == null) continue;
-                List<LiveEventDto> playerSetEvents = se.getEvents().stream()
-                        .filter(e -> isMyPlayerAction(e) && playerId.equals(e.player().id()))
-                        .toList();
+                List<LiveEventDto> playerSetEvents = playerActionsOf(se, playerId);
                 allPlayerEvents.addAll(playerSetEvents);
                 if (!playerSetEvents.isEmpty()) {
                     String poste = posteOf(playerSetEvents);

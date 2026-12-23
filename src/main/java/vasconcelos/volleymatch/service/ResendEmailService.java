@@ -35,10 +35,11 @@ public class ResendEmailService {
         this.testRecipient = testRecipient;
     }
 
-    public void sendVerificationEmail(String to, String verifyUrl) {
+    /** @return whether the email was handed over to Resend; a failure is logged, never thrown */
+    public boolean sendVerificationEmail(String to, String verifyUrl) {
         if (!enabled) {
             log.info("Email disabled — skipping verification email to {}", to);
-            return;
+            return false;
         }
         String recipient = testRecipient.isBlank() ? to : testRecipient;
         Map<String, Object> body = Map.of(
@@ -56,9 +57,11 @@ public class ResendEmailService {
                     .body(body)
                     .retrieve()
                     .toBodilessEntity();
+            return true;
         } catch (RestClientException ex) {
             // Do not fail the caller (e.g. registration): the user can request a new email later
             log.error("Failed to send verification email via Resend: {}", ex.getMessage());
+            return false;
         }
     }
 

@@ -11,14 +11,27 @@ import vasconcelos.volleymatch.dto.auth.AuthResponse;
 import vasconcelos.volleymatch.dto.auth.LoginRequest;
 import vasconcelos.volleymatch.dto.auth.RegisterRequest;
 import vasconcelos.volleymatch.dto.auth.UserResponse;
+import vasconcelos.volleymatch.exception.BadRequestException;
+import vasconcelos.volleymatch.exception.ConflictException;
+import vasconcelos.volleymatch.exception.EmailNotVerifiedException;
 import vasconcelos.volleymatch.mapper.UserMapper;
 import vasconcelos.volleymatch.model.user.AppUser;
-import vasconcelos.volleymatch.model.user.RefreshToken;
 import vasconcelos.volleymatch.repository.AppUserRepository;
+import vasconcelos.volleymatch.service.RefreshTokenService.IssuedToken;
+
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    private static final int MAX_PSEUDO_LENGTH = 100;
+    private static final int MIN_PASSWORD_CHARS = 8;
+    /** BCrypt limit: bytes beyond it cannot be hashed. */
+    private static final int MAX_PASSWORD_BYTES = 72;
+    /** Typo guard only: the verification email is the real check. */
+    private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+\\.[^\\s@]+");
 
     private final AppUserRepository appUserRepository;
     private final PasswordEncoder passwordEncoder;
@@ -31,10 +44,11 @@ public class AuthService {
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
+        validateRegistration(request);
         if (appUserRepository.existsByEmail(request.email()))
-            throw new IllegalArgumentException("Email already in use");
+            throw new ConflictException("Email already in use");
         if (appUserRepository.existsByPseudo(request.pseudo()))
-            throw new IllegalArgumentException("Pseudo already in use");
+            throw new ConflictException("Pseudo already in use");
         AppUser user = AppUser.builder()
                 .email(request.email())
                 .pseudo(request.pseudo())
@@ -50,7 +64,8 @@ public class AuthService {
         return userMapper.toResponse(saved);
     }
 
-    @Transactional
+    /** An unverified account gets a 403 after a new link is emailed: the exception must not roll that link back. */
+    @Transactional(noRollbackFor = EmailNotVerifiedException.class)
     public AuthResponse login(LoginRequest request) {
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.email(), request.password()));
@@ -59,14 +74,14 @@ public class AuthService {
             emailVerificationService.attemptResendOnLogin(user);
         }
         String accessToken = jwtService.generateToken(user);
-        RefreshToken refreshToken = refreshTokenService.create(user);
-        return new AuthResponse(accessToken, refreshToken.getToken());
+        IssuedToken refreshToken = refreshTokenService.create(user);
+        return new AuthResponse(accessToken, refreshToken.value());
     }
 
     public AuthResponse refresh(String refreshTokenValue) {
-        RefreshToken newToken = refreshTokenService.rotate(refreshTokenValue);
-        String accessToken = jwtService.generateToken(newToken.getUser());
-        return new AuthResponse(accessToken, newToken.getToken());
+        IssuedToken newToken = refreshTokenService.rotate(refreshTokenValue);
+        String accessToken = jwtService.generateToken(newToken.user());
+        return new AuthResponse(accessToken, newToken.value());
     }
 
     public void logout(String refreshTokenValue) {
@@ -77,5 +92,19 @@ public class AuthService {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return appUserRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
+    }
+
+    private static void validateRegistration(RegisterRequest request) {
+        String email = request.email();
+        if (email == null || email.length() > RequestChecks.MAX_TEXT_LENGTH || !EMAIL.matcher(email).matches()) {
+            throw new BadRequestException("email must be a valid address");
+        }
+        RequestChecks.requireText(request.pseudo(), "pseudo", MAX_PSEUDO_LENGTH);
+        String password = request.password();
+        if (password == null || password.length() < MIN_PASSWORD_CHARS
+                || password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new BadRequestException("password must be between " + MIN_PASSWORD_CHARS + " characters and "
+                    + MAX_PASSWORD_BYTES + " bytes");
+        }
     }
 }

@@ -57,20 +57,12 @@ public class PublicLiveController {
         return ResponseEntity.ok()
                 .eTag(view.get().etag())
                 .cacheControl(CacheControl.noCache())
-                .body(ApiResponse.<PublicLiveViewDto>builder()
-                        .data(view.get().view())
-                        .message("Live retrieved successfully")
-                        .status(HttpStatus.OK.value())
-                        .build());
+                .body(new ApiResponse<>(view.get().view(), "Live retrieved successfully", HttpStatus.OK.value()));
     }
 
     private static ResponseEntity<ApiResponse<PublicLiveViewDto>> notFound() {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .cacheControl(CacheControl.noCache())
-                .body(ApiResponse.<PublicLiveViewDto>builder()
-                        .data(null)
-                        .message(NOT_FOUND_MESSAGE)
-                        .status(HttpStatus.NOT_FOUND.value())
-                        .build());
+                .body(new ApiResponse<>(null, NOT_FOUND_MESSAGE, HttpStatus.NOT_FOUND.value()));
     }
 }

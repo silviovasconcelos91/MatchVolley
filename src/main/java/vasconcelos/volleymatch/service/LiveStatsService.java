@@ -6,12 +6,14 @@ import org.springframework.transaction.annotation.Transactional;
 import vasconcelos.volleymatch.dto.live.LiveStatsSavedResponse;
 import vasconcelos.volleymatch.dto.live.LiveStatsRequest;
 import vasconcelos.volleymatch.dto.live.LiveStatsResponse;
+import vasconcelos.volleymatch.exception.ConflictException;
 import vasconcelos.volleymatch.mapper.LiveStatsMapper;
 import vasconcelos.volleymatch.model.match.Match;
 import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.repository.MatchRepository;
+import vasconcelos.volleymatch.repository.TeamRepository;
 
 import java.util.NoSuchElementException;
 
@@ -22,21 +24,25 @@ public class LiveStatsService {
 
     private final MatchRepository matchRepository;
     private final MatchLiveSessionRepository liveSessionRepository;
+    private final TeamRepository teamRepository;
     private final LiveStatsMapper liveStatsMapper;
     private final AuthService authService;
     private final LiveSessionService liveSessionService;
     private final LiveStatsPayloadValidator payloadValidator;
 
     /**
-     * Same structural contract as the live snapshot ({@link LiveStatsPayloadValidator}): an invalid payload is
-     * rejected (400) before anything is persisted, so the analysis only reads validated events.
+     * An invalid payload is rejected (400) before anything is persisted, so the analysis only reads validated events.
+     * A team of another user is a 404, as in {@link TeamService}: its existence is not revealed.
      */
     public LiveStatsSavedResponse saveLiveStats(LiveStatsRequest request) {
-        payloadValidator.validate(request);
-        if (matchRepository.existsById(request.matchId())) {
-            throw new IllegalArgumentException("Match already exists: " + request.matchId());
-        }
+        payloadValidator.validateFinal(request);
         AppUser user = authService.getCurrentUser();
+        if (!teamRepository.existsByIdAndUser(request.teamId(), user)) {
+            throw new NoSuchElementException("Team not found: " + request.teamId());
+        }
+        if (matchRepository.existsById(request.matchId())) {
+            throw new ConflictException("Match already exists: " + request.matchId());
+        }
         Match match = liveStatsMapper.toMatchEntity(request);
         match.setUser(user);
         matchRepository.save(match);

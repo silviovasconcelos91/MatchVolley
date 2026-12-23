@@ -2,6 +2,7 @@ package vasconcelos.volleymatch.service;
 
 import vasconcelos.volleymatch.dto.live.LiveEventDto;
 import vasconcelos.volleymatch.model.match.LiveActionKeys;
+import vasconcelos.volleymatch.model.match.MatchLiveSetEvent;
 import vasconcelos.volleymatch.model.match.Side;
 
 import java.util.List;
@@ -32,6 +33,23 @@ public final class LiveEventRules {
         return event != null && event.action() != null && LiveActionKeys.MALUS.equals(event.action().key());
     }
 
+    /** Timeout or malus: an event of the team, never an action of a player. */
+    public static boolean isTeamEvent(LiveEventDto event) {
+        return isTimeout(event) || isMalus(event);
+    }
+
+    /** Stored events of a set, empty when the column holds JSON null. */
+    public static List<LiveEventDto> eventsOf(MatchLiveSetEvent set) {
+        return set.getEvents() == null ? List.of() : set.getEvents();
+    }
+
+    /** Actions of one of my players in a set ({@link #isMyPlayerAction}). */
+    public static List<LiveEventDto> playerActionsOf(MatchLiveSetEvent set, Long playerId) {
+        return eventsOf(set).stream()
+                .filter(e -> isMyPlayerAction(e) && playerId.equals(e.player().id()))
+                .toList();
+    }
+
     /**
      * Action of one of my players, the only events attributed to a player by the analysis and the season stats.
      * Timeouts and malus are team events: a player they carry (rows stored before the write path rejected it) is
@@ -42,8 +60,7 @@ public final class LiveEventRules {
                 && event.team() == Side.mine
                 && event.player() != null
                 && event.player().id() != null
-                && !isTimeout(event)
-                && !isMalus(event);
+                && !isTeamEvent(event);
     }
 
     /**

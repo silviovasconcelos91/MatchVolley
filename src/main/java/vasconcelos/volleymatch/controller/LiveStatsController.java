@@ -1,7 +1,6 @@
 package vasconcelos.volleymatch.controller;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -10,10 +9,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vasconcelos.volleymatch.dto.common.ApiResponse;
+import vasconcelos.volleymatch.dto.common.ApiResponses;
 import vasconcelos.volleymatch.dto.live.LiveStatsSavedResponse;
 import vasconcelos.volleymatch.dto.live.LiveStatsRequest;
 import vasconcelos.volleymatch.dto.live.LiveStatsResponse;
 import vasconcelos.volleymatch.dto.live.LiveMatchAnalysisResponse;
+import vasconcelos.volleymatch.exception.ConflictException;
 import vasconcelos.volleymatch.service.LiveStatsAnalysisService;
 import vasconcelos.volleymatch.service.LiveStatsService;
 
@@ -31,17 +32,11 @@ public class LiveStatsController {
             @RequestBody LiveStatsRequest request) {
 
         if (!matchId.equals(request.matchId())) {
-            throw new IllegalArgumentException("Path matchId and body matchId must match");
+            throw new ConflictException("Path matchId and body matchId must match");
         }
         LiveStatsSavedResponse data = liveStatsService.saveLiveStats(request);
 
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(ApiResponse.<LiveStatsSavedResponse>builder()
-                        .data(data)
-                        .message("Live stats saved successfully")
-                        .status(HttpStatus.CREATED.value())
-                        .build());
+        return ApiResponses.created(data, "Live stats saved successfully");
     }
 
     @GetMapping("/matches/{matchId}/live-stats")
@@ -50,11 +45,7 @@ public class LiveStatsController {
 
         LiveStatsResponse data = liveStatsService.getLiveStats(matchId);
 
-        return ResponseEntity.ok(ApiResponse.<LiveStatsResponse>builder()
-                .data(data)
-                .message("Live stats retrieved successfully")
-                .status(HttpStatus.OK.value())
-                .build());
+        return ApiResponses.ok(data, "Live stats retrieved successfully");
     }
 
     @GetMapping("/matches/{matchId}/live-stats/analysis")
@@ -63,10 +54,6 @@ public class LiveStatsController {
 
         LiveMatchAnalysisResponse data = liveStatsAnalysisService.getMatchAnalysis(matchId);
 
-        return ResponseEntity.ok(ApiResponse.<LiveMatchAnalysisResponse>builder()
-                .data(data)
-                .message("Live stats analysis retrieved successfully")
-                .status(HttpStatus.OK.value())
-                .build());
+        return ApiResponses.ok(data, "Live stats analysis retrieved successfully");
     }
 }

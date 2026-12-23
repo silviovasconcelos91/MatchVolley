@@ -1,5 +1,6 @@
 package vasconcelos.volleymatch;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -68,6 +69,14 @@ class LiveStatsControllerIT extends BaseIT {
 
     @LocalServerPort
     private int port;
+
+    /** Team of the current user: a match can only be saved for an owned team. */
+    private Long ownTeamId;
+
+    @BeforeEach
+    void createOwnTeam() {
+        ownTeamId = createTeam("Les Lynx");
+    }
 
     @Test
     void should_return201_and_persist_match_when_valid_payload_is_posted() {
@@ -208,7 +217,7 @@ class LiveStatsControllerIT extends BaseIT {
                 LiveSnapshotFixtures.opponentPoint(2, 12),
                 LiveSnapshotFixtures.timeout(3, Side.opp),
                 LiveSnapshotFixtures.attackPoint(4, 3L, 7, "Dupont")));
-        LiveStatsRequest request = new LiveStatsRequest("live-match-timeout", 42L, "Les Lynx", "VSL vs Grenoble",
+        LiveStatsRequest request = new LiveStatsRequest("live-match-timeout", ownTeamId, "Les Lynx", "VSL vs Grenoble",
                 "home", Instant.parse("2026-06-05T14:45:00.000Z"), new SetsWonDto(0, 0), List.of(set));
         restTemplate.exchange("/api/v1/matches/live-match-timeout/live-stats",
                 HttpMethod.POST, authEntity(request), ApiResponse.class);
@@ -239,7 +248,7 @@ class LiveStatsControllerIT extends BaseIT {
             events.add(LiveSnapshotFixtures.opponentPoint(seq++, 12));
         }
         LiveSetDto set = new LiveSetDto(1, 25, 15, Side.mine, events);
-        return new LiveStatsRequest(matchId, 42L, "Les Lynx", "VSL vs Grenoble", "home",
+        return new LiveStatsRequest(matchId, ownTeamId, "Les Lynx", "VSL vs Grenoble", "home",
                 Instant.parse("2026-06-05T14:45:00.000Z"), new SetsWonDto(1, 0), List.of(set));
     }
 
@@ -273,7 +282,7 @@ class LiveStatsControllerIT extends BaseIT {
 
     /** POSTs a one-set payload and checks the match was not created when rejected. */
     private ResponseEntity<ApiResponse> postOneSet(String matchId, List<LiveEventDto> events) {
-        LiveStatsRequest request = new LiveStatsRequest(matchId, 42L, "Les Lynx", "VSL vs Grenoble", "home",
+        LiveStatsRequest request = new LiveStatsRequest(matchId, ownTeamId, "Les Lynx", "VSL vs Grenoble", "home",
                 Instant.parse("2026-06-05T14:45:00.000Z"), new SetsWonDto(0, 0),
                 List.of(LiveSnapshotFixtures.set(1, null, events)));
         return restTemplate.exchange("/api/v1/matches/" + matchId + "/live-stats",
@@ -346,7 +355,7 @@ class LiveStatsControllerIT extends BaseIT {
 
     @Test
     void should_return201_when_posted_match_has_six_sets_after_a_tied_set() {
-        LiveStatsRequest request = new LiveStatsRequest("post-six-sets", 42L, "Les Lynx", "Tournoi au temps", "home",
+        LiveStatsRequest request = new LiveStatsRequest("post-six-sets", ownTeamId, "Les Lynx", "Tournoi au temps", "home",
                 Instant.parse("2026-06-05T14:45:00.000Z"), new SetsWonDto(2, 2), LiveSnapshotFixtures.sixSetsAfterTiedSet());
 
         ResponseEntity<ApiResponse> post = restTemplate.exchange("/api/v1/matches/post-six-sets/live-stats",
@@ -365,7 +374,7 @@ class LiveStatsControllerIT extends BaseIT {
 
     @Test
     void should_return400_when_posted_match_has_more_than_ten_sets() {
-        LiveStatsRequest request = new LiveStatsRequest("post-eleven-sets", 42L, "Les Lynx", "Trop de sets", "home",
+        LiveStatsRequest request = new LiveStatsRequest("post-eleven-sets", ownTeamId, "Les Lynx", "Trop de sets", "home",
                 Instant.parse("2026-06-05T14:45:00.000Z"), new SetsWonDto(0, 0), LiveSnapshotFixtures.numberedSets(11));
 
         assertRejected(restTemplate.exchange("/api/v1/matches/post-eleven-sets/live-stats",
@@ -385,11 +394,11 @@ class LiveStatsControllerIT extends BaseIT {
     @Test
     void should_return201_and_null_malus_amount_when_payload_has_no_malus_field() {
         String body = """
-                {"matchId":"live-match-legacy","teamId":42,"teamName":"Les Lynx","title":"Legacy","venue":"home",
+                {"matchId":"live-match-legacy","teamId":%d,"teamName":"Les Lynx","title":"Legacy","venue":"home",
                 "recordedAt":"2026-06-05T14:45:00.000Z","setsWon":{"mine":1,"opp":0},
                 "sets":[{"setNumber":1,"scoreTeam":1,"scoreOpp":0,"wonBy":"mine","events":[
                 {"id":"e1","sequence":1,"ts":1,"team":"mine","player":{"id":3,"jersey":7,"name":"Dupont"},
-                "action":{"key":"attack_pt","label":"Attaque","category":"point"},"trajectory":null,"scoredFor":"mine"}]}]}""";
+                "action":{"key":"attack_pt","label":"Attaque","category":"point"},"trajectory":null,"scoredFor":"mine"}]}]}""".formatted(ownTeamId);
         HttpHeaders headers = authHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
 
@@ -500,7 +509,7 @@ class LiveStatsControllerIT extends BaseIT {
      */
     @Test
     void should_store_lowercase_values_in_won_by_and_events_when_payload_is_valid() {
-        LiveStatsRequest request = new LiveStatsRequest("post-stored-values", 42L, "Les Lynx", "Stockage", "home",
+        LiveStatsRequest request = new LiveStatsRequest("post-stored-values", ownTeamId, "Les Lynx", "Stockage", "home",
                 Instant.parse("2026-06-05T14:45:00.000Z"), new SetsWonDto(1, 1), List.of(
                 LiveSnapshotFixtures.set(1, Side.mine, List.of(
                         LiveSnapshotFixtures.attackPoint(1, 3L, 7, "Dupont"),
@@ -596,10 +605,11 @@ class LiveStatsControllerIT extends BaseIT {
         return player.getBody().data().id();
     }
 
-    private static ObjectNode contractExample(String matchId) throws IOException {
+    private ObjectNode contractExample(String matchId) throws IOException {
         try (InputStream in = new ClassPathResource("live-stats/contract-example-request.json").getInputStream()) {
             ObjectNode payload = (ObjectNode) JSON.readTree(in);
             payload.put("matchId", matchId);
+            payload.put("teamId", ownTeamId);
             return payload;
         }
     }
@@ -760,7 +770,7 @@ class LiveStatsControllerIT extends BaseIT {
     }
 
     private LiveStatsRequest buildValidRequest(String matchId) {
-        return buildValidRequest(matchId, 42L);
+        return buildValidRequest(matchId, ownTeamId);
     }
 
     private LiveStatsRequest buildValidRequest(String matchId, Long teamId) {

@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -62,7 +61,7 @@ public class PlayerService {
         for (MatchLiveSession session : sessions) {
             boolean played = false;
             for (MatchLiveSetEvent set : session.getSets()) {
-                List<LiveEventDto> playerEvents = playerEventsOf(set, playerId);
+                List<LiveEventDto> playerEvents = LiveEventRules.playerActionsOf(set, playerId);
                 if (playerEvents.isEmpty()) continue;
                 played = true;
                 setCount++;
@@ -82,13 +81,6 @@ public class PlayerService {
                 matchesByPoste.get(poste).size(), setsByPoste.get(poste), toStats(events))));
 
         return new PlayerSeasonStatsResponse(playerId, matchCount, setCount, toStats(allEvents), byPosition);
-    }
-
-    private List<LiveEventDto> playerEventsOf(MatchLiveSetEvent set, Long playerId) {
-        if (set.getEvents() == null) return List.of();
-        return set.getEvents().stream()
-                .filter(e -> LiveEventRules.isMyPlayerAction(e) && playerId.equals(e.player().id()))
-                .toList();
     }
 
     /** Aggregates live events into the season stats format. */
@@ -121,22 +113,18 @@ public class PlayerService {
 
     public PlayerDto getPlayer(Long id) {
         AppUser user = authService.getCurrentUser();
-        Player player = playerRepository.findByIdAndUser(id, user)
-                .orElseThrow(() -> new NoSuchElementException("Player not found: " + id));
-        return playerMapper.toDto(player);
+        return playerMapper.toDto(findOwnedPlayer(id, user));
     }
 
     @Transactional
     public PlayerDto createPlayer(CreatePlayerRequest request) {
+        RequestChecks.requireText(request.name(), "name");
+        RequestChecks.require(request.numero(), "numero");
         AppUser user = authService.getCurrentUser();
         Player player = playerMapper.toEntity(request);
         player.setUser(user);
         if (request.teamIds() != null && !request.teamIds().isEmpty()) {
-            List<Team> teams = teamRepository.findAllByIdInAndUser(request.teamIds(), user);
-            if (teams.size() != request.teamIds().size()) {
-                throw new NoSuchElementException("One or more teams not found");
-            }
-            teams.forEach(player::addTeam);
+            findOwnedTeams(request.teamIds(), user).forEach(player::addTeam);
         }
         return playerMapper.toDto(playerRepository.save(player));
     }
@@ -144,20 +132,17 @@ public class PlayerService {
     @Transactional
     public PlayerDto updatePlayer(Long id, UpdatePlayerRequest request) {
         AppUser user = authService.getCurrentUser();
-        Player player = playerRepository.findByIdAndUser(id, user)
-                .orElseThrow(() -> new NoSuchElementException("Player not found: " + id));
-        if (request.name() != null) player.setName(request.name());
+        Player player = findOwnedPlayer(id, user);
+        if (request.name() != null) {
+            RequestChecks.requireText(request.name(), "name");
+            player.setName(request.name());
+        }
         if (request.roles() != null) player.setRoles(request.roles());
         if (request.numero() != null) player.setNumero(request.numero());
         if (request.teamIds() != null) {
-            List<Team> newTeams = teamRepository.findAllByIdInAndUser(request.teamIds(), user);
-            if (newTeams.size() != request.teamIds().size()) {
-                throw new NoSuchElementException("One or more teams not found");
-            }
-            Set<Long> newIds = newTeams.stream().map(Team::getId).collect(Collectors.toSet());
-            Set<Long> currentIds = player.getTeams().stream().map(Team::getId).collect(Collectors.toSet());
-            player.getTeams().stream().filter(t -> !newIds.contains(t.getId())).toList().forEach(player::removeTeam);
-            newTeams.stream().filter(t -> !currentIds.contains(t.getId())).forEach(player::addTeam);
+            List<Team> newTeams = findOwnedTeams(request.teamIds(), user);
+            player.getTeams().retainAll(newTeams);
+            newTeams.forEach(player::addTeam);
         }
         return playerMapper.toDto(player);
     }
@@ -169,5 +154,19 @@ public class PlayerService {
             throw new NoSuchElementException("Player not found: " + id);
         }
         playerRepository.deleteById(id);
+    }
+
+    private Player findOwnedPlayer(Long id, AppUser user) {
+        return playerRepository.findByIdAndUser(id, user)
+                .orElseThrow(() -> new NoSuchElementException("Player not found: " + id));
+    }
+
+    private List<Team> findOwnedTeams(List<Long> teamIds, AppUser user) {
+        List<Long> distinctIds = teamIds.stream().distinct().toList();
+        List<Team> teams = teamRepository.findAllByIdInAndUser(distinctIds, user);
+        if (teams.size() != distinctIds.size()) {
+            throw new NoSuchElementException("One or more teams not found");
+        }
+        return teams;
     }
 }
