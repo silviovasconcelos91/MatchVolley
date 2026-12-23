@@ -10,6 +10,7 @@ import org.mockito.InOrder;
 import org.springframework.dao.DataIntegrityViolationException;
 import vasconcelos.volleymatch.dto.team.AddTeamMemberRequest;
 import vasconcelos.volleymatch.dto.team.TeamMemberDto;
+import vasconcelos.volleymatch.dto.team.UpdateTeamMemberRequest;
 import vasconcelos.volleymatch.exception.BadRequestException;
 import vasconcelos.volleymatch.exception.ConflictException;
 import vasconcelos.volleymatch.exception.ForbiddenException;
@@ -17,6 +18,7 @@ import vasconcelos.volleymatch.mapper.TeamMapper;
 import vasconcelos.volleymatch.model.team.Team;
 import vasconcelos.volleymatch.model.team.TeamAccess;
 import vasconcelos.volleymatch.model.team.TeamMember;
+import vasconcelos.volleymatch.model.team.TeamRole;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.AppUserRepository;
 import vasconcelos.volleymatch.repository.TeamMemberRepository;
@@ -75,12 +77,12 @@ class TeamMemberServiceTest {
     }
 
     private TeamMemberDto add(String pseudo) {
-        return service.addMember(42L, new AddTeamMemberRequest(pseudo));
+        return service.addMember(42L, new AddTeamMemberRequest(pseudo, TeamRole.RECORDER));
     }
 
     @Test
     void should_ignore_spaces_around_pseudo_when_adding_member() {
-        assertThat(add("  coach ")).isEqualTo(new TeamMemberDto(coach.getId(), "coach", NOW));
+        assertThat(add("  coach ")).isEqualTo(new TeamMemberDto(coach.getId(), "coach", NOW, TeamRole.RECORDER));
     }
 
     @Test
@@ -102,7 +104,7 @@ class TeamMemberServiceTest {
     void should_reject_when_pseudo_is_unknown_owner_or_already_member() {
         assertThatThrownBy(() -> add("nobody")).isInstanceOf(NoSuchElementException.class);
         assertThatThrownBy(() -> add("owner")).isInstanceOf(ConflictException.class);
-        when(memberRepository.existsByTeamAndOwnerAndUser(42L, owner, coach)).thenReturn(true);
+        when(memberRepository.findRole(42L, owner, coach)).thenReturn(Optional.of(TeamRole.VIEWER));
         assertThatThrownBy(() -> add("coach")).isInstanceOf(ConflictException.class);
         verify(memberRepository, never()).saveAndFlush(any());
     }
@@ -140,7 +142,7 @@ class TeamMemberServiceTest {
     @Test
     void should_end_own_membership_when_member_leaves() {
         when(authService.getCurrentUser()).thenReturn(coach);
-        when(teamAccessService.requireTeam(42L, coach)).thenReturn(new AccessibleTeam(team, TeamAccess.MEMBER));
+        when(teamAccessService.requireTeam(42L, coach)).thenReturn(new AccessibleTeam(team, TeamAccess.VIEWER));
         TeamMember membership = membershipOf(coach);
 
         service.leaveTeam(42L);
@@ -157,8 +159,44 @@ class TeamMemberServiceTest {
         verify(memberRepository, never()).delete(any());
     }
 
+    @Test
+    void should_make_viewer_when_no_role_is_given() {
+        assertThat(service.addMember(42L, new AddTeamMemberRequest("coach", null)).role()).isEqualTo(TeamRole.VIEWER);
+    }
+
+    @Test
+    void should_revoke_sessions_only_when_new_role_cannot_record() {
+        TeamMember membership = membershipOf(coach);
+        when(teamAccessService.canRecord(TeamRole.RECORDER)).thenReturn(true);
+
+        assertThat(change(TeamRole.RECORDER)).isEqualTo(new TeamMemberDto(coach.getId(), "coach", NOW, TeamRole.RECORDER));
+        verifyNoInteractions(liveSessionService);
+
+        assertThat(change(TeamRole.VIEWER).role()).isEqualTo(TeamRole.VIEWER);
+        assertThat(membership.getRole()).isEqualTo(TeamRole.VIEWER);
+        change(TeamRole.VIEWER);
+        change(TeamRole.RECORDER);
+        verify(liveSessionService).revokeSessionsOf(42L, coach.getId());
+    }
+
+    @Test
+    void should_change_nothing_when_role_is_missing_or_change_is_refused() {
+        assertThatThrownBy(() -> change(null)).isInstanceOf(BadRequestException.class).hasMessage("role is required");
+        assertThatThrownBy(() -> change(TeamRole.VIEWER)).as("not a member").isInstanceOf(NoSuchElementException.class);
+        TeamMember membership = membershipOf(coach);
+        when(teamAccessService.requireOwnedTeam(42L, owner)).thenThrow(new ForbiddenException("refused"));
+
+        assertThatThrownBy(() -> change(TeamRole.VIEWER)).isInstanceOf(ForbiddenException.class);
+        assertThat(membership.getRole()).isEqualTo(TeamRole.RECORDER);
+        verifyNoInteractions(liveSessionService);
+    }
+
+    private TeamMemberDto change(TeamRole role) {
+        return service.changeRole(42L, coach.getId(), new UpdateTeamMemberRequest(role));
+    }
+
     private TeamMember membershipOf(AppUser user) {
-        TeamMember membership = TeamMember.builder().team(team).user(user).joinedAt(NOW).build();
+        TeamMember membership = TeamMember.builder().team(team).user(user).joinedAt(NOW).role(TeamRole.RECORDER).build();
         when(memberRepository.findForUpdate(42L, user.getId())).thenReturn(Optional.of(membership));
         return membership;
     }

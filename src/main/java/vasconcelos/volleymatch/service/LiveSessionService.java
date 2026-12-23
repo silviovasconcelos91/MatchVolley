@@ -115,7 +115,7 @@ public class LiveSessionService {
 
     /**
      * Links the saved match to the live session and ends it. Never fails the match save:
-     * an unknown, expired or foreign session, or one of a team the user left, is ignored.
+     * an unknown, expired or foreign session, or one of a team the user may no longer record for, is ignored.
      */
     public void attachMatch(UUID sessionId, String matchId, AppUser user) {
         Optional<LiveSession> found = liveSessionRepository.findByIdForUpdate(sessionId)
@@ -131,8 +131,9 @@ public class LiveSessionService {
     }
 
     /**
-     * A member loses access to the team: nobody can drive their sessions any more, so none may keep running or
-     * showing player names. Those already ended are included, since their public page stays online until they expire.
+     * A member may no longer record for the team (removed, gone or viewer): nobody can drive their sessions any more, so
+     * none may keep running or showing player names. Those already ended are included, since their public page stays
+     * online until they expire.
      */
     public void revokeSessionsOf(Long teamId, UUID ownerId) {
         liveSessionRepository.findUnexpiredForUpdate(teamId, ownerId, now()).forEach(session -> {
@@ -175,10 +176,10 @@ public class LiveSessionService {
         }
     }
 
-    /** Only its creator drives a session, as long as they have access to the team. */
+    /** Only its creator drives a session, as long as they may record matches for the team. */
     private boolean isDriver(LiveSession session, AppUser user) {
         return session.getOwner().getId().equals(user.getId())
-                && teamAccessService.canAccess(session.getTeam(), user);
+                && teamAccessService.canRecord(session.getTeam(), user);
     }
 
     private boolean isNotExpired(LiveSession session) {

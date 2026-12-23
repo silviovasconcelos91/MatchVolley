@@ -16,15 +16,16 @@ Content-Type: application/json
 | `201` | Match enregistré |
 | `400` | Payload invalide : mêmes règles que `PUT /live-sessions/{id}/snapshot` (voir `live-overlay-api-doc.md`, « Règles de validation »), dont les règles du malus et du temps mort (voir « Règles dérivées »). Rien n'est enregistré. Réponse enveloppée `{ "data": null, "message": "...", "status": 400 }`. Valeur hors vocabulaire ou de mauvais type : `"message": "Invalid value 'MINE' at sets[0].events[2].team"` (chemin JSON, indices compris) ; JSON illisible : `"Malformed JSON request body"`. En plus des règles du snapshot, `matchId`, `teamId`, `teamName`, `recordedAt`, `setsWon.mine`, `setsWon.opp` et, par set, `scoreTeam` et `scoreOpp` sont requis |
 | `401` | Token absent ou invalide |
+| `403` | Le compte n'est que `VIEWER` de l'équipe : `Your role does not allow recording matches for the team`. Rien n'est enregistré |
 | `404` | `teamId` inconnu, ou équipe d'un autre utilisateur non partagée avec le compte : `Team not found: <id>`. Rien n'est enregistré |
 | `409` | `matchId` déjà enregistré |
 | `413` | Body > 1 Mo, rien n'est enregistré (même limite que `PUT /live-sessions/{id}/snapshot`). Réponse : `{ "data": null, "message": "Request body exceeds 1 MB", "status": 413 }`. Un match réel en est loin (~320 octets par event, soit ~3 000 events) |
 
 ### Équipe partagée
 
-Un membre d'une équipe partagée (`team-sharing-api-doc.md`) peut enregistrer un match pour elle. Le match appartient à l'équipe : le propriétaire et tous les membres le voient, il compte dans les stats de saison, et `GET /teams/{id}/matches` indique dans `recordedBy` le pseudo de celui qui l'a saisi.
+Un membre `RECORDER` d'une équipe partagée (`team-sharing-api-doc.md`) peut enregistrer un match pour elle ; un membre `VIEWER` reçoit `403`, mais lit les matchs, leurs stats et leur analyse. Le match appartient à l'équipe : le propriétaire et tous les membres le voient, il compte dans les stats de saison, et `GET /teams/{id}/matches` indique dans `recordedBy` le pseudo de celui qui l'a saisi.
 
-Si le membre est retiré pendant la saisie, sa session live passe en `ENDED` et l'envoi final reçoit `404` : la saisie est perdue. Un match enregistré avant le retrait reste dans l'équipe.
+Si le membre est retiré ou devient `VIEWER` pendant la saisie, sa session live passe en `ENDED` et l'envoi final est refusé (`404` après un retrait, `403` pour un `VIEWER`) tant qu'il n'a pas le droit de saisir. Si ce droit lui est rendu et que le front a gardé les données, l'envoi est accepté (`201`), même avec le `liveSessionId` de la session terminée. Un match enregistré avant le changement reste dans l'équipe.
 
 ---
 

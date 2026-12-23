@@ -7,6 +7,7 @@ import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.team.Team;
 import vasconcelos.volleymatch.model.team.TeamAccess;
 import vasconcelos.volleymatch.model.team.TeamMember;
+import vasconcelos.volleymatch.model.team.TeamRole;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.repository.MatchRepository;
@@ -43,23 +44,31 @@ class TeamAccessServiceTest {
 
     private final AppUser owner = user("owner");
     private final AppUser member = user("member");
+    private final AppUser viewer = user("viewer");
     private final AppUser stranger = user("stranger");
     private final Team team = Team.builder().id(42L).user(owner).build();
 
     TeamAccessServiceTest() {
         when(teamRepository.findById(42L)).thenReturn(Optional.of(team));
-        when(memberRepository.existsByTeamAndOwnerAndUser(42L, owner, member)).thenReturn(true);
-        when(memberRepository.findForShare(42L, member.getId())).thenReturn(Optional.of(new TeamMember()));
+        when(memberRepository.findRole(42L, owner, member)).thenReturn(Optional.of(TeamRole.RECORDER));
+        when(memberRepository.findRole(42L, owner, viewer)).thenReturn(Optional.of(TeamRole.VIEWER));
+        when(memberRepository.findForShare(42L, member.getId())).thenReturn(Optional.of(membership(TeamRole.RECORDER)));
+        when(memberRepository.findForShare(42L, viewer.getId())).thenReturn(Optional.of(membership(TeamRole.VIEWER)));
     }
 
     private static AppUser user(String pseudo) {
         return AppUser.builder().id(UUID.randomUUID()).pseudo(pseudo).build();
     }
 
+    private TeamMember membership(TeamRole role) {
+        return TeamMember.builder().team(team).role(role).build();
+    }
+
     @Test
     void should_give_access_to_owner_and_member_only_when_team_is_required() {
         assertThat(service.requireTeam(42L, owner)).isEqualTo(new AccessibleTeam(team, TeamAccess.OWNER));
-        assertThat(service.requireTeam(42L, member)).isEqualTo(new AccessibleTeam(team, TeamAccess.MEMBER));
+        assertThat(service.requireTeam(42L, member)).isEqualTo(new AccessibleTeam(team, TeamAccess.RECORDER));
+        assertThat(service.requireTeam(42L, viewer)).isEqualTo(new AccessibleTeam(team, TeamAccess.VIEWER));
         assertThatThrownBy(() -> service.requireTeam(42L, stranger))
                 .isInstanceOf(NoSuchElementException.class).hasMessage("Team not found: 42");
         assertThatThrownBy(() -> service.requireTeam(7L, owner)).isInstanceOf(NoSuchElementException.class);
@@ -75,11 +84,12 @@ class TeamAccessServiceTest {
     @Test
     void should_compute_access_without_query_per_team_when_listing_teams() {
         Team own = Team.builder().id(1L).user(member).build();
-        when(teamRepository.findAllAccessibleBy(member)).thenReturn(List.of(own, team));
+        when(teamRepository.findAllByUserOrderById(member)).thenReturn(List.of(own));
+        when(memberRepository.findAllByUser(member)).thenReturn(List.of(membership(TeamRole.VIEWER)));
 
         assertThat(service.findTeams(member)).containsExactly(
-                new AccessibleTeam(own, TeamAccess.OWNER), new AccessibleTeam(team, TeamAccess.MEMBER));
-        verify(memberRepository, never()).existsByTeamAndOwnerAndUser(any(), any(), any());
+                new AccessibleTeam(own, TeamAccess.OWNER), new AccessibleTeam(team, TeamAccess.VIEWER));
+        verify(memberRepository, never()).findRole(any(), any(), any());
     }
 
     @Test
@@ -89,6 +99,18 @@ class TeamAccessServiceTest {
         assertThat(service.findTeamForRecording(42L, owner)).contains(team);
         verify(memberRepository, never()).findForShare(42L, owner.getId());
         assertThat(service.findTeamForRecording(42L, stranger)).isEmpty();
+    }
+
+    @Test
+    void should_refuse_viewer_only_when_match_is_recorded_or_session_driven() {
+        assertThatThrownBy(() -> service.findTeamForRecording(42L, viewer)).isInstanceOf(ForbiddenException.class);
+
+        assertThat(service.canRecord(team, owner)).isTrue();
+        assertThat(service.canRecord(team, member)).isTrue();
+        assertThat(service.canRecord(team, viewer)).isFalse();
+        assertThat(service.canRecord(team, stranger)).isFalse();
+        assertThat(service.canRecord(TeamRole.RECORDER)).isTrue();
+        assertThat(service.canRecord(TeamRole.VIEWER)).isFalse();
     }
 
     @Test
@@ -122,7 +144,7 @@ class TeamAccessServiceTest {
         when(playerRepository.existsByIdAndUser(8L, member)).thenReturn(true);
         when(playerRepository.existsByIdAndTeams_Id(9L, 42L)).thenReturn(true);
         AccessibleTeam asOwner = new AccessibleTeam(team, TeamAccess.OWNER);
-        AccessibleTeam asMember = new AccessibleTeam(team, TeamAccess.MEMBER);
+        AccessibleTeam asMember = new AccessibleTeam(team, TeamAccess.VIEWER);
 
         assertThat(service.canReadPlayerStats(7L, asOwner, owner)).isTrue();
         assertThat(service.canReadPlayerStats(8L, asOwner, owner)).isFalse();

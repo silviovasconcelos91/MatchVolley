@@ -53,7 +53,7 @@ docker compose up -d postgres        # DB de dev (:5432)
 
 **Sécurité / multi-tenant**
 - Toute donnée (team, player, match, live session) appartient à un utilisateur. Chaque requête doit filtrer par l'utilisateur courant — un user ne doit jamais voir les données d'un autre (`DataIsolationIT`).
-- Exception : une équipe partagée (`team_members`) ouvre à ses membres la lecture de l'équipe, de son effectif, de ses matchs et de leurs stats, et la saisie de matchs. Le droit d'un compte authentifié sur une équipe et ses matchs se décide dans `TeamAccessService`, jamais dans un autre service (`TeamSharingIT`). Une session live n'est pilotée que par son créateur (`LiveSessionService`), tant qu'il a accès à l'équipe. `/players` et le rattachement d'un joueur à une équipe restent réservés au propriétaire.
+- Exception : une équipe partagée (`team_members`) ouvre à ses membres la lecture de l'équipe, de son effectif, de ses matchs et de leurs stats. Saisir un match ou mener une session live demande le rôle `RECORDER` ; un `VIEWER` reçoit 403. Le droit d'un compte authentifié sur une équipe et ses matchs, rôle compris, se décide dans `TeamAccessService`, jamais dans un autre service (`TeamSharingIT`, `TeamRoleIT`). Une session live n'est pilotée que par son créateur (`LiveSessionService`), tant qu'il a le droit de saisir pour l'équipe. `/players` et le rattachement d'un joueur à une équipe restent réservés au propriétaire.
 - Endpoints publics uniquement sous `/api/v1/public/**` et `/api/v1/auth:*`. `RateLimitFilter` limite `/public/**`, `auth:login`, `auth:register` et `auth:resend-verification` ; toute nouvelle route publique doit y être ajoutée. Il limite aussi `teams/{id}:addMember`, bien qu'elle exige un JWT. Tout le reste exige un JWT.
 
 **API**

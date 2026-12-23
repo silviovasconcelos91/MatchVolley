@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,6 +19,7 @@ import vasconcelos.volleymatch.dto.team.CreateTeamRequest;
 import vasconcelos.volleymatch.dto.team.RemovePlayersRequest;
 import vasconcelos.volleymatch.dto.team.TeamDto;
 import vasconcelos.volleymatch.dto.team.TeamMemberDto;
+import vasconcelos.volleymatch.dto.team.UpdateTeamMemberRequest;
 import vasconcelos.volleymatch.service.TeamMemberService;
 import vasconcelos.volleymatch.service.TeamService;
 
@@ -84,6 +86,15 @@ public class TeamController {
             @RequestBody AddTeamMemberRequest request) {
         TeamMemberDto member = teamMemberService.addMember(id, request);
         return ApiResponses.created(member, "Member added successfully");
+    }
+
+    @PatchMapping("/{id}/members/{userId}")
+    public ResponseEntity<ApiResponse<TeamMemberDto>> changeMemberRole(
+            @PathVariable Long id,
+            @PathVariable UUID userId,
+            @RequestBody UpdateTeamMemberRequest request) {
+        TeamMemberDto member = teamMemberService.changeRole(id, userId, request);
+        return ApiResponses.ok(member, "Member role changed successfully");
     }
 
     /** More specific than {@code /members/{userId}}, so it wins. No account id: a login does not return it. */

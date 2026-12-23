@@ -66,7 +66,7 @@ class LiveSessionServiceTest {
         owner = AppUser.builder().id(UUID.randomUUID()).email("owner@test.com").build();
         other = AppUser.builder().id(UUID.randomUUID()).email("other@test.com").build();
         when(authService.getCurrentUser()).thenReturn(owner);
-        when(teamAccessService.canAccess(any(Team.class), any(AppUser.class))).thenReturn(true);
+        when(teamAccessService.canRecord(any(Team.class), any(AppUser.class))).thenReturn(true);
         when(repository.save(any(LiveSession.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -248,7 +248,7 @@ class LiveSessionServiceTest {
     void should_throw_forbidden_when_creator_of_session_lost_access_to_team() {
         LiveSession s = session(owner, LiveSessionStatus.LIVE, 3);
         when(repository.findByIdForUpdate(s.getId())).thenReturn(Optional.of(s));
-        when(teamAccessService.canAccess(s.getTeam(), owner)).thenReturn(false);
+        when(teamAccessService.canRecord(s.getTeam(), owner)).thenReturn(false);
 
         assertThatThrownBy(() -> service.updateSnapshot(s.getId(), new LiveSnapshotRequest(4L, simpleSnapshot())))
                 .isInstanceOf(ForbiddenException.class);

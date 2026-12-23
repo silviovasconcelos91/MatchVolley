@@ -6,6 +6,7 @@ Cycle de vie : `BROUILLON` → `PRÊT` → `EN COURS` → `EN REVUE` → `TERMIN
 
 | ID | Titre | Type | Statut | Priorité | Créé | Mis à jour |
 |----|-------|------|--------|----------|------|------------|
+| [MV-007](MV-007-attribuer-role-membre-equipe.md) | Attribuer un rôle à chaque membre d'une équipe, dont un rôle de consultation seule | feature | EN REVUE | moyenne | 2026-12-23 | 2026-12-23 |
 | [MV-006](MV-006-partager-equipe-entre-comptes.md) | Partager une équipe avec d'autres comptes, saisie des matchs comprise | feature | EN REVUE | moyenne | 2026-12-23 | 2026-12-23 |
 | [MV-005](MV-005-typer-vocabulaires-live-stats.md) | Typer les vocabulaires fermés du payload live stats et renvoyer un 400 enveloppé sur JSON invalide | dette | EN REVUE | moyenne | 2026-11-21 | 2026-11-21 |
 | [MV-004](MV-004-limiter-taille-live-stats.md) | Limiter à 1 Mo la taille du corps de POST live-stats | dette | TERMINÉ | moyenne | 2026-11-20 | 2026-11-21 |

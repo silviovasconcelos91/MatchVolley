@@ -2,6 +2,8 @@ package vasconcelos.volleymatch.model.team;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -14,6 +16,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.ConcreteProxy;
 import vasconcelos.volleymatch.model.user.AppUser;
 
@@ -44,4 +47,9 @@ public class TeamMember {
 
     @Column(name = "joined_at", nullable = false)
     private Instant joinedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", nullable = false, length = 20)
+    @Setter
+    private TeamRole role;
 }

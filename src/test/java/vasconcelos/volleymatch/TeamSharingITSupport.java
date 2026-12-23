@@ -16,7 +16,7 @@ import vasconcelos.volleymatch.dto.live.SetsWonDto;
 import vasconcelos.volleymatch.model.match.Side;
 
 import java.time.Instant;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -98,9 +98,29 @@ abstract class TeamSharingITSupport extends LiveSessionITSupport {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
+    /** A member with the rights every member had in MV-006. */
     protected ResponseEntity<String> addMember(Long team, String pseudo, Account caller) {
-        return call(HttpMethod.POST, "/teams/" + team + ":addMember",
-                JSON.writeValueAsString(Collections.singletonMap("pseudo", pseudo)), caller);
+        return addMember(team, pseudo, "RECORDER", caller);
+    }
+
+    protected ResponseEntity<String> addMember(Long team, String pseudo, String role, Account caller) {
+        Map<String, String> body = new HashMap<>();
+        body.put("pseudo", pseudo);
+        body.put("role", role);
+        return call(HttpMethod.POST, "/teams/" + team + ":addMember", body, caller);
+    }
+
+    protected void share(Long team, Account with, String role) {
+        assertCreated(addMember(team, with.pseudo(), role, owner));
+    }
+
+    protected ResponseEntity<String> changeRole(Long team, Account target, String role, Account caller) {
+        return call(HttpMethod.PATCH, "/teams/" + team + "/members/" + target.id(), "{\"role\":\"" + role + "\"}", caller);
+    }
+
+    protected List<String> memberRoles(Long team) {
+        return data(get("/teams/" + team + "/members", owner)).valueStream()
+                .map(m -> m.get("pseudo").asString() + ":" + m.get("role").asString()).toList();
     }
 
     protected void share(Long team, Account with) {

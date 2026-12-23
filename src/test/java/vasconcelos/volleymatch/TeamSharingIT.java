@@ -32,7 +32,7 @@ class TeamSharingIT extends TeamSharingITSupport {
         ResponseEntity<String> added = addMember(teamId, "  " + member.pseudo() + " ", owner);
 
         assertCreated(added);
-        assertThat(data(added).propertyNames()).containsExactlyInAnyOrder("userId", "pseudo", "joinedAt");
+        assertThat(data(added).propertyNames()).containsExactlyInAnyOrder("userId", "pseudo", "joinedAt", "role");
         assertThat(data(added).get("userId").asString()).isEqualTo(member.id().toString());
         assertThat(data(added).get("pseudo").asString()).isEqualTo(member.pseudo());
         assertThat(Instant.parse(data(added).get("joinedAt").asString())).isBeforeOrEqualTo(Instant.now());
@@ -81,7 +81,7 @@ class TeamSharingIT extends TeamSharingITSupport {
         JsonNode teams = data(get("/teams", member));
 
         assertThat(teams.valueStream().map(t -> t.get("id").asLong() + ":" + t.get("access").asString()))
-                .containsExactlyInAnyOrder(ownTeamId + ":OWNER", teamId + ":MEMBER");
+                .containsExactlyInAnyOrder(ownTeamId + ":OWNER", teamId + ":RECORDER");
         assertThat(data(get("/teams", owner)).valueStream().map(t -> t.get("access").asString()))
                 .containsExactly("OWNER");
     }
@@ -103,7 +103,7 @@ class TeamSharingIT extends TeamSharingITSupport {
         share(teamId, member);
 
         assertThat(withoutAccess(get("/teams/" + teamId, member))).isEqualTo(withoutAccess(get("/teams/" + teamId, owner)));
-        assertThat(data(get("/teams/" + teamId, member)).get("access").asString()).isEqualTo("MEMBER");
+        assertThat(data(get("/teams/" + teamId, member)).get("access").asString()).isEqualTo("RECORDER");
         assertThat(data(get("/teams/" + teamId, member)).get("players")).hasSize(1);
         for (String path : List.of("/teams/" + teamId + "/matches", "/matches/" + matchId + "/live-stats",
                 "/matches/" + matchId + "/live-stats/analysis", seasonStats(playerId, teamId))) {
@@ -239,7 +239,7 @@ class TeamSharingIT extends TeamSharingITSupport {
         assertThat(data(response).valueStream().map(m -> m.get("userId").asString()))
                 .containsExactly(member.id().toString(), stranger.id().toString());
         assertThat(data(response).valueStream()).allSatisfy(m ->
-                assertThat(m.propertyNames()).containsExactlyInAnyOrder("userId", "pseudo", "joinedAt"));
+                assertThat(m.propertyNames()).containsExactlyInAnyOrder("userId", "pseudo", "joinedAt", "role"));
         assertThat(response.getBody()).doesNotContain("@test.com");
     }
 

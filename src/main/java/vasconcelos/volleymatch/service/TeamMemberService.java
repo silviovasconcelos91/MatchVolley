@@ -6,11 +6,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vasconcelos.volleymatch.dto.team.AddTeamMemberRequest;
 import vasconcelos.volleymatch.dto.team.TeamMemberDto;
+import vasconcelos.volleymatch.dto.team.UpdateTeamMemberRequest;
 import vasconcelos.volleymatch.exception.ConflictException;
 import vasconcelos.volleymatch.mapper.TeamMapper;
 import vasconcelos.volleymatch.model.team.Team;
 import vasconcelos.volleymatch.model.team.TeamAccess;
 import vasconcelos.volleymatch.model.team.TeamMember;
+import vasconcelos.volleymatch.model.team.TeamRole;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.AppUserRepository;
 import vasconcelos.volleymatch.repository.TeamMemberRepository;
@@ -55,13 +57,14 @@ public class TeamMemberService {
         if (added.getId().equals(owner.getId())) {
             throw new ConflictException("The owner already has access to the team");
         }
-        if (teamMemberRepository.existsByTeamAndOwnerAndUser(teamId, owner, added)) {
+        if (teamMemberRepository.findRole(teamId, owner, added).isPresent()) {
             throw alreadyMember(pseudo);
         }
         TeamMember member = TeamMember.builder()
                 .team(team)
                 .user(added)
                 .joinedAt(clock.instant().truncatedTo(ChronoUnit.MILLIS))
+                .role(request.role() == null ? TeamRole.VIEWER : request.role())
                 .build();
         try {
             return teamMapper.toMemberDto(teamMemberRepository.saveAndFlush(member));
@@ -69,6 +72,24 @@ public class TeamMemberService {
             // Same pseudo added at the same time: the unique constraint kept the first one.
             throw alreadyMember(pseudo);
         }
+    }
+
+    /**
+     * The membership is locked first, as in {@link #endMembership}: a match or a live session being recorded by the
+     * member is committed before the change, or refused after it.
+     */
+    public TeamMemberDto changeRole(Long teamId, UUID userId, UpdateTeamMemberRequest request) {
+        TeamRole role = request.role();
+        RequestChecks.require(role, "role");
+        teamAccessService.requireOwnedTeam(teamId, authService.getCurrentUser());
+        TeamMember member = lockMember(teamId, userId);
+        if (member.getRole() != role) {
+            member.setRole(role);
+            if (!teamAccessService.canRecord(role)) {
+                liveSessionService.revokeSessionsOf(teamId, userId);
+            }
+        }
+        return teamMapper.toMemberDto(member);
     }
 
     /** The owner removes a member. A member may also name themselves, which is the same as leaving. */
@@ -90,10 +111,14 @@ public class TeamMemberService {
      * first and ended here, or refused.
      */
     private void endMembership(Long teamId, UUID userId) {
-        TeamMember member = teamMemberRepository.findForUpdate(teamId, userId)
-                .orElseThrow(() -> new NoSuchElementException("Member not found: " + userId));
+        TeamMember member = lockMember(teamId, userId);
         liveSessionService.revokeSessionsOf(teamId, userId);
         teamMemberRepository.delete(member);
+    }
+
+    private TeamMember lockMember(Long teamId, UUID userId) {
+        return teamMemberRepository.findForUpdate(teamId, userId)
+                .orElseThrow(() -> new NoSuchElementException("Member not found: " + userId));
     }
 
     private static ConflictException alreadyMember(String pseudo) {

@@ -49,11 +49,20 @@ class TeamSharingQueryCountIT extends TeamSharingITSupport {
         for (int i = 0; i < 3; i++) {
             createTeam("Own " + i, member.token());
             Account otherOwner = account("other-owner");
-            assertThat(addMember(createTeam("Shared " + i, otherOwner.token()), stranger.pseudo(), otherOwner)
-                    .getStatusCode().value()).isEqualTo(201);
+            assertCreated(addMember(createTeam("Shared " + i, otherOwner.token()), stranger.pseudo(),
+                    i % 2 == 0 ? "RECORDER" : "VIEWER", otherOwner));
         }
 
         assertThat(queriesOf("/teams", stranger)).isEqualTo(queriesOf("/teams", member));
+    }
+
+    /** The access to each team comes with the list: one more shared team costs no more than one more own team. */
+    @Test
+    void should_run_no_query_for_access_of_each_team_when_listing_shared_teams() {
+        long own = queriesAddedByTwoTeams(member, () -> createTeam("Own", member.token()));
+        long shared = queriesAddedByTwoTeams(stranger, () -> share(createTeam("Shared", owner.token()), stranger, "VIEWER"));
+
+        assertThat(shared).isEqualTo(own);
     }
 
     /** Season stats read the sets of each match (one query, as before), but nothing more for its author. */
@@ -70,6 +79,14 @@ class TeamSharingQueryCountIT extends TeamSharingITSupport {
         }
 
         assertThat(queriesOf(path, owner)).isEqualTo(oneMatch + 2);
+    }
+
+    private long queriesAddedByTwoTeams(Account reader, Runnable addTeam) {
+        addTeam.run();
+        long oneTeam = queriesOf("/teams", reader);
+        addTeam.run();
+        addTeam.run();
+        return queriesOf("/teams", reader) - oneTeam;
     }
 
     private long queriesOf(String path, Account account) {

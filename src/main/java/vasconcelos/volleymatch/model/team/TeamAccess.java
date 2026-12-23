@@ -1,7 +1,8 @@
 package vasconcelos.volleymatch.model.team;
 
-/** What an account may do on a team: a member reads it and records its matches, only the owner manages it. */
+/** Access of the current account to a team: its owner, or a member with one of the {@link TeamRole}s. */
 public enum TeamAccess {
     OWNER,
-    MEMBER
+    RECORDER,
+    VIEWER
 }

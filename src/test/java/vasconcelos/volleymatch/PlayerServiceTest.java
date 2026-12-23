@@ -176,7 +176,7 @@ class PlayerServiceTest {
         MatchLiveSession m1 = liveSession("m-1", List.of(
                 List.of(liveEvent(Side.mine, 42L, VolleyPosition.R4, "attack_pt", ActionCategory.point))));
         when(teamAccessService.requireTeam(1L, testUser)).thenReturn(
-                new AccessibleTeam(Team.builder().id(1L).user(owner).build(), TeamAccess.MEMBER));
+                new AccessibleTeam(Team.builder().id(1L).user(owner).build(), TeamAccess.VIEWER));
         when(teamAccessService.canReadPlayerStats(eq(42L), any(), eq(testUser))).thenReturn(true);
         when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(1L, owner)).thenReturn(List.of(m1));
 
