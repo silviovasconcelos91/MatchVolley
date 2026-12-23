@@ -22,12 +22,16 @@ import vasconcelos.volleymatch.model.match.MatchResult;
 import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.model.match.VolleyPosition;
 import vasconcelos.volleymatch.model.player.Player;
+import vasconcelos.volleymatch.model.team.Team;
+import vasconcelos.volleymatch.model.team.TeamAccess;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.repository.PlayerRepository;
 import vasconcelos.volleymatch.repository.TeamRepository;
 import vasconcelos.volleymatch.service.AuthService;
 import vasconcelos.volleymatch.service.PlayerService;
+import vasconcelos.volleymatch.service.TeamAccessService;
+import vasconcelos.volleymatch.service.TeamAccessService.AccessibleTeam;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -38,6 +42,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +64,9 @@ class PlayerServiceTest {
     @Mock
     private AuthService authService;
 
+    @Mock
+    private TeamAccessService teamAccessService;
+
     private AppUser testUser;
 
     @InjectMocks
@@ -72,6 +80,10 @@ class PlayerServiceTest {
     }
 
     // ── season stats (computed from live events) ─────────────────────────────
+
+    private AccessibleTeam owned(Long teamId) {
+        return new AccessibleTeam(Team.builder().id(teamId).user(testUser).build(), TeamAccess.OWNER);
+    }
 
     private LiveEventDto liveEvent(Side team, Long playerId, VolleyPosition poste, String key, ActionCategory category) {
         return new LiveEventDto("ev", 1, 0L, team,
@@ -101,8 +113,8 @@ class PlayerServiceTest {
                         liveEvent(Side.mine, 99L, VolleyPosition.R4, "attack_pt", ActionCategory.point),
                         liveEvent(Side.opp, null, null, "attack_pt", ActionCategory.point)),
                 List.of(liveEvent(Side.mine, 99L, VolleyPosition.R4, "attack_pt", ActionCategory.point))));
-        when(playerRepository.existsByIdAndUser(42L, testUser)).thenReturn(true);
-        when(teamRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
+        when(teamAccessService.canReadPlayerStats(eq(42L), any(), eq(testUser))).thenReturn(true);
+        when(teamAccessService.requireTeam(1L, testUser)).thenReturn(owned(1L));
         when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(1L, testUser)).thenReturn(List.of(session));
 
         PlayerSeasonStatsResponse result = playerService.getPlayerSeasonStats(42L, 1L);
@@ -124,8 +136,8 @@ class PlayerServiceTest {
     void should_count_category_and_not_fail_when_stored_action_has_no_key() {
         MatchLiveSession m1 = liveSession("m-1", List.of(
                 List.of(liveEvent(Side.mine, 42L, VolleyPosition.R4, null, ActionCategory.point))));
-        when(playerRepository.existsByIdAndUser(42L, testUser)).thenReturn(true);
-        when(teamRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
+        when(teamAccessService.canReadPlayerStats(eq(42L), any(), eq(testUser))).thenReturn(true);
+        when(teamAccessService.requireTeam(1L, testUser)).thenReturn(owned(1L));
         when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(1L, testUser)).thenReturn(List.of(m1));
 
         PlayerSeasonStatsResponse result = playerService.getPlayerSeasonStats(42L, 1L);
@@ -145,8 +157,8 @@ class PlayerServiceTest {
                 List.of(liveEvent(Side.mine, 42L, VolleyPosition.R4, "good_recv", ActionCategory.neutral))));
         MatchLiveSession m2 = liveSession("m-2", List.of(
                 List.of(liveEvent(Side.mine, 42L, VolleyPosition.Libero, "timeout", ActionCategory.neutral))));
-        when(playerRepository.existsByIdAndUser(42L, testUser)).thenReturn(true);
-        when(teamRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
+        when(teamAccessService.canReadPlayerStats(eq(42L), any(), eq(testUser))).thenReturn(true);
+        when(teamAccessService.requireTeam(1L, testUser)).thenReturn(owned(1L));
         when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(1L, testUser)).thenReturn(List.of(m1, m2));
 
         PlayerSeasonStatsResponse result = playerService.getPlayerSeasonStats(42L, 1L);
@@ -155,6 +167,20 @@ class PlayerServiceTest {
         assertThat(result.setCount()).isEqualTo(1);
         assertThat(result.totalStats().receptions()).isEqualTo(1);
         assertThat(result.statsByPosition()).containsOnlyKeys("R4");
+    }
+
+    /** MV-006: a member reads the stats of a player of the shared team, computed on the matches of its owner. */
+    @Test
+    void should_read_matches_of_owner_when_member_asks_stats_of_player_in_shared_team() {
+        AppUser owner = AppUser.builder().pseudo("owner").build();
+        MatchLiveSession m1 = liveSession("m-1", List.of(
+                List.of(liveEvent(Side.mine, 42L, VolleyPosition.R4, "attack_pt", ActionCategory.point))));
+        when(teamAccessService.requireTeam(1L, testUser)).thenReturn(
+                new AccessibleTeam(Team.builder().id(1L).user(owner).build(), TeamAccess.MEMBER));
+        when(teamAccessService.canReadPlayerStats(eq(42L), any(), eq(testUser))).thenReturn(true);
+        when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(1L, owner)).thenReturn(List.of(m1));
+
+        assertThat(playerService.getPlayerSeasonStats(42L, 1L).totalStats().points()).isEqualTo(1);
     }
 
     @Test
@@ -167,8 +193,8 @@ class PlayerServiceTest {
         MatchLiveSession m2 = liveSession("m-2", List.of(
                 List.of(liveEvent(Side.mine, 1L, VolleyPosition.R4, "block_pt", ActionCategory.point),
                         liveEvent(Side.mine, 1L, VolleyPosition.R4, "serve_fault", ActionCategory.fault))));
-        when(playerRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
-        when(teamRepository.existsByIdAndUser(2L, testUser)).thenReturn(true);
+        when(teamAccessService.canReadPlayerStats(eq(1L), any(), eq(testUser))).thenReturn(true);
+        when(teamAccessService.requireTeam(2L, testUser)).thenReturn(owned(2L));
         when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(2L, testUser)).thenReturn(List.of(m1, m2));
 
         PlayerSeasonStatsResponse result = playerService.getPlayerSeasonStats(1L, 2L);
@@ -192,8 +218,8 @@ class PlayerServiceTest {
 
     @Test
     void should_returnZeroStats_when_playerHasNoLiveEvents() {
-        when(playerRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
-        when(teamRepository.existsByIdAndUser(2L, testUser)).thenReturn(true);
+        when(teamAccessService.canReadPlayerStats(eq(1L), any(), eq(testUser))).thenReturn(true);
+        when(teamAccessService.requireTeam(2L, testUser)).thenReturn(owned(2L));
         when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(2L, testUser)).thenReturn(List.of());
 
         PlayerSeasonStatsResponse result = playerService.getPlayerSeasonStats(1L, 2L);
@@ -206,7 +232,8 @@ class PlayerServiceTest {
 
     @Test
     void should_throwNoSuchElementException_when_getSeasonStatsPlayerNotFound() {
-        when(playerRepository.existsByIdAndUser(99L, testUser)).thenReturn(false);
+        when(teamAccessService.requireTeam(1L, testUser)).thenReturn(owned(1L));
+        when(teamAccessService.canReadPlayerStats(eq(99L), any(), eq(testUser))).thenReturn(false);
 
         assertThatThrownBy(() -> playerService.getPlayerSeasonStats(99L, 1L))
                 .isInstanceOf(NoSuchElementException.class)
@@ -215,8 +242,7 @@ class PlayerServiceTest {
 
     @Test
     void should_throwNoSuchElementException_when_getSeasonStatsTeamNotFound() {
-        when(playerRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
-        when(teamRepository.existsByIdAndUser(99L, testUser)).thenReturn(false);
+        when(teamAccessService.requireTeam(99L, testUser)).thenThrow(new NoSuchElementException("Team not found: 99"));
 
         assertThatThrownBy(() -> playerService.getPlayerSeasonStats(1L, 99L))
                 .isInstanceOf(NoSuchElementException.class)

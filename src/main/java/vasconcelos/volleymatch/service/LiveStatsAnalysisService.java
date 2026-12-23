@@ -22,14 +22,12 @@ import vasconcelos.volleymatch.model.match.LiveActionKeys;
 import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.match.MatchLiveSetEvent;
 import vasconcelos.volleymatch.model.match.Side;
-import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 
 import static vasconcelos.volleymatch.service.LiveEventRules.eventsOf;
 import static vasconcelos.volleymatch.service.LiveEventRules.isMyPlayerAction;
@@ -41,14 +39,12 @@ import static vasconcelos.volleymatch.service.LiveEventRules.playerActionsOf;
 @Transactional(readOnly = true)
 public class LiveStatsAnalysisService {
 
-    private final MatchLiveSessionRepository liveSessionRepository;
+    private final TeamAccessService teamAccessService;
     private final AuthService authService;
 
     public LiveMatchAnalysisResponse getMatchAnalysis(String matchId) {
         var user = authService.getCurrentUser();
-        MatchLiveSession session = liveSessionRepository
-                .findByMatch_IdAndMatch_User(matchId, user)
-                .orElseThrow(() -> new NoSuchElementException("Match not found: " + matchId));
+        MatchLiveSession session = teamAccessService.requireLiveStats(matchId, user);
 
         List<LiveEventDto> allEvents = session.getSets().stream()
                 .flatMap(set -> eventsOf(set).stream())

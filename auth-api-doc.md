@@ -14,7 +14,7 @@ Toutes les routes : `POST` (sauf `auth:verify`, `GET`), préfixe `/api/v1`, sans
 ## Règles d'inscription (`400`)
 
 - `email` : adresse valide, 255 caractères max.
-- `pseudo` : non vide, 100 caractères max.
+- `pseudo` : non vide, 100 caractères max. Les espaces en début et fin sont retirés : la réponse contient le pseudo enregistré.
 - `password` : 8 caractères minimum, 72 octets maximum. Les comptes existants ne sont pas concernés.
 
 ## Limite de débit (`429`)

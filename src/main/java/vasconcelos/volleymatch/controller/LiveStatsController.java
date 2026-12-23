@@ -2,6 +2,7 @@ package vasconcelos.volleymatch.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,5 +56,11 @@ public class LiveStatsController {
         LiveMatchAnalysisResponse data = liveStatsAnalysisService.getMatchAnalysis(matchId);
 
         return ApiResponses.ok(data, "Live stats analysis retrieved successfully");
+    }
+
+    @DeleteMapping("/matches/{matchId}")
+    public ResponseEntity<ApiResponse<Void>> deleteMatch(@PathVariable String matchId) {
+        liveStatsService.deleteMatch(matchId);
+        return ApiResponses.ok(null, "Match deleted successfully");
     }
 }

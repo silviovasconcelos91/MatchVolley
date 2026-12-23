@@ -18,11 +18,11 @@ import vasconcelos.volleymatch.model.live.LiveSessionStatus;
 import vasconcelos.volleymatch.model.team.Team;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.LiveSessionRepository;
-import vasconcelos.volleymatch.repository.TeamRepository;
 import vasconcelos.volleymatch.service.AuthService;
 import vasconcelos.volleymatch.service.LiveSessionCodeGenerator;
 import vasconcelos.volleymatch.service.LiveSessionService;
 import vasconcelos.volleymatch.service.LiveStatsPayloadValidator;
+import vasconcelos.volleymatch.service.TeamAccessService;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -49,7 +49,7 @@ class LiveSessionServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-05T19:00:00Z");
 
     private final LiveSessionRepository repository = mock(LiveSessionRepository.class);
-    private final TeamRepository teamRepository = mock(TeamRepository.class);
+    private final TeamAccessService teamAccessService = mock(TeamAccessService.class);
     private final LiveSessionCodeGenerator codeGenerator = mock(LiveSessionCodeGenerator.class);
     private final AuthService authService = mock(AuthService.class);
     private final LiveStatsPayloadValidator validator = new LiveStatsPayloadValidator();
@@ -60,12 +60,13 @@ class LiveSessionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new LiveSessionService(repository, teamRepository, Mappers.getMapper(LiveSessionMapper.class),
+        service = new LiveSessionService(repository, teamAccessService, Mappers.getMapper(LiveSessionMapper.class),
                 codeGenerator, validator, authService, Clock.fixed(NOW, ZoneOffset.UTC));
         ReflectionTestUtils.setField(service, "publicWebUrl", "https://live.example.com/");
         owner = AppUser.builder().id(UUID.randomUUID()).email("owner@test.com").build();
         other = AppUser.builder().id(UUID.randomUUID()).email("other@test.com").build();
         when(authService.getCurrentUser()).thenReturn(owner);
+        when(teamAccessService.canAccess(any(Team.class), any(AppUser.class))).thenReturn(true);
         when(repository.save(any(LiveSession.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -87,7 +88,7 @@ class LiveSessionServiceTest {
 
     @Test
     void should_create_live_session_with_code_and_public_url_when_team_is_owned() {
-        when(teamRepository.findByIdAndUser(42L, owner)).thenReturn(Optional.of(Team.builder().id(42L).name("Les Lynx").build()));
+        when(teamAccessService.findTeamForRecording(42L, owner)).thenReturn(Optional.of(Team.builder().id(42L).name("Les Lynx").build()));
         when(codeGenerator.generate()).thenReturn("K7P4QX");
 
         LiveSessionDto dto = service.create(new CreateLiveSessionRequest(42L, "Les Lynx vs Grenoble", "home", null));
@@ -102,7 +103,7 @@ class LiveSessionServiceTest {
 
     @Test
     void should_retry_code_generation_when_code_collides() {
-        when(teamRepository.findByIdAndUser(42L, owner)).thenReturn(Optional.of(Team.builder().id(42L).name("Les Lynx").build()));
+        when(teamAccessService.findTeamForRecording(42L, owner)).thenReturn(Optional.of(Team.builder().id(42L).name("Les Lynx").build()));
         when(codeGenerator.generate()).thenReturn("AAAAAA", "BBBBBB");
         when(repository.existsByCode("AAAAAA")).thenReturn(true);
         when(repository.existsByCode("BBBBBB")).thenReturn(false);
@@ -115,7 +116,7 @@ class LiveSessionServiceTest {
 
     @Test
     void should_throw_forbidden_when_team_not_owned() {
-        when(teamRepository.findByIdAndUser(99L, owner)).thenReturn(Optional.empty());
+        when(teamAccessService.findTeamForRecording(99L, owner)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.create(new CreateLiveSessionRequest(99L, "Match", "home", false)))
                 .isInstanceOf(ForbiddenException.class);
@@ -198,7 +199,7 @@ class LiveSessionServiceTest {
     @Test
     void should_end_session_idempotently() {
         LiveSession s = session(owner, LiveSessionStatus.LIVE, 3);
-        when(repository.findById(s.getId())).thenReturn(Optional.of(s));
+        when(repository.findByIdForUpdate(s.getId())).thenReturn(Optional.of(s));
 
         service.end(s.getId());
         Instant firstEndedAt = s.getEndedAt();
@@ -213,7 +214,7 @@ class LiveSessionServiceTest {
     @Test
     void should_update_only_showPlayerNames_when_patched() {
         LiveSession s = session(owner, LiveSessionStatus.LIVE, 3);
-        when(repository.findById(s.getId())).thenReturn(Optional.of(s));
+        when(repository.findByIdForUpdate(s.getId())).thenReturn(Optional.of(s));
 
         LiveSessionDto dto = service.update(s.getId(), new UpdateLiveSessionRequest(true));
 
@@ -224,7 +225,7 @@ class LiveSessionServiceTest {
     @Test
     void should_end_and_link_match_when_attached_by_owner() {
         LiveSession s = session(owner, LiveSessionStatus.LIVE, 3);
-        when(repository.findById(s.getId())).thenReturn(Optional.of(s));
+        when(repository.findByIdForUpdate(s.getId())).thenReturn(Optional.of(s));
 
         service.attachMatch(s.getId(), "match-1", owner);
 
@@ -235,11 +236,45 @@ class LiveSessionServiceTest {
     @Test
     void should_ignore_attach_when_session_belongs_to_other_user() {
         LiveSession s = session(other, LiveSessionStatus.LIVE, 3);
-        when(repository.findById(s.getId())).thenReturn(Optional.of(s));
+        when(repository.findByIdForUpdate(s.getId())).thenReturn(Optional.of(s));
 
         service.attachMatch(s.getId(), "match-1", owner);
 
         assertThat(s.getMatchId()).isNull();
         assertThat(s.getStatus()).isEqualTo(LiveSessionStatus.LIVE);
+    }
+
+    @Test
+    void should_throw_forbidden_when_creator_of_session_lost_access_to_team() {
+        LiveSession s = session(owner, LiveSessionStatus.LIVE, 3);
+        when(repository.findByIdForUpdate(s.getId())).thenReturn(Optional.of(s));
+        when(teamAccessService.canAccess(s.getTeam(), owner)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.updateSnapshot(s.getId(), new LiveSnapshotRequest(4L, simpleSnapshot())))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.end(s.getId())).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.update(s.getId(), new UpdateLiveSessionRequest(true)))
+                .isInstanceOf(ForbiddenException.class);
+        service.attachMatch(s.getId(), "match-1", owner);
+        assertThat(s.getMatchId()).isNull();
+        assertThat(s.getStatus()).isEqualTo(LiveSessionStatus.LIVE);
+    }
+
+    @Test
+    void should_end_running_sessions_and_hide_names_when_member_loses_access() {
+        LiveSession s = session(other, LiveSessionStatus.LIVE, 3);
+        LiveSession alreadyEnded = session(other, LiveSessionStatus.ENDED, 3);
+        Instant expiry = alreadyEnded.getExpiresAt();
+        s.setShowPlayerNames(true);
+        alreadyEnded.setShowPlayerNames(true);
+        when(repository.findUnexpiredForUpdate(42L, other.getId(), NOW)).thenReturn(List.of(s, alreadyEnded));
+
+        service.revokeSessionsOf(42L, other.getId());
+
+        assertThat(s.getStatus()).isEqualTo(LiveSessionStatus.ENDED);
+        assertThat(s.getEndedAt()).isEqualTo(NOW);
+        assertThat(s.getExpiresAt()).isEqualTo(NOW.plus(Duration.ofHours(24)));
+        assertThat(List.of(s, alreadyEnded)).noneMatch(LiveSession::isShowPlayerNames);
+        assertThat(alreadyEnded.getExpiresAt()).isEqualTo(expiry);
     }
 }

@@ -23,7 +23,8 @@ import java.util.stream.Stream;
 
 /**
  * Per-IP rate limits (429) on endpoints reachable without a JWT: the public overlay ({@code /api/v1/public/**}) and
- * the endpoints that check a password, create an account or send an email. {@code auth:refresh} is not limited: every
+ * the endpoints that check a password, create an account or send an email. {@code teams/{id}:addMember} is limited too,
+ * although it requires a JWT: its answer tells whether a pseudo exists. {@code auth:refresh} is not limited: every
  * client calls it each time its access token expires, and its token cannot be guessed.
  * <p>
  * Routes are matched like Spring MVC does ({@link PathPattern} on the percent-decoded path), so an encoded variant
@@ -39,12 +40,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     public RateLimitFilter(RateLimiter rateLimiter,
                            @Value("${app.live.rate-limit-per-minute:120}") int publicLimit,
-                           @Value("${app.auth.rate-limit-per-minute:10}") int authLimit) {
+                           @Value("${app.auth.rate-limit-per-minute:10}") int authLimit,
+                           @Value("${app.team.add-member-rate-limit-per-minute:10}") int addMemberLimit) {
         this.rateLimiter = rateLimiter;
         this.rules = List.of(
                 new Rule("public", publicLimit, patterns("/api/v1/public/**")),
                 new Rule("auth", authLimit, patterns(
-                        "/api/v1/auth:login", "/api/v1/auth:register", "/api/v1/auth:resend-verification")));
+                        "/api/v1/auth:login", "/api/v1/auth:register", "/api/v1/auth:resend-verification")),
+                new Rule("add-member", addMemberLimit, patterns("/api/v1/teams/{id}:addMember")));
     }
 
     @Override

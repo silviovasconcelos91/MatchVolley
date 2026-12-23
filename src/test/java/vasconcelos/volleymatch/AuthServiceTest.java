@@ -2,6 +2,7 @@ package vasconcelos.volleymatch;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -67,6 +68,18 @@ class AuthServiceTest {
         assertThat(result.email()).isEqualTo("new@test.com");
         verify(appUserRepository).save(any());
         verify(emailVerificationService).sendVerification(saved);
+    }
+
+    /** MV-006 (CRIT-003): "coach " and "coach" would look the same to the owner who adds a member by pseudo. */
+    @Test
+    void should_remove_spaces_around_pseudo_when_registering() {
+        ArgumentCaptor<AppUser> saved = ArgumentCaptor.forClass(AppUser.class);
+        when(appUserRepository.save(saved.capture())).thenAnswer(call -> call.getArgument(0));
+
+        authService.register(new RegisterRequest("spaces@test.com", "  coach lynx ", "password123"));
+
+        assertThat(saved.getValue().getPseudo()).isEqualTo("coach lynx");
+        verify(appUserRepository).existsByPseudo("coach lynx");
     }
 
     @Test

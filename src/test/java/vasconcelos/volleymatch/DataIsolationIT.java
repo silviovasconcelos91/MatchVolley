@@ -6,6 +6,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import vasconcelos.volleymatch.dto.auth.AuthResponse;
 import vasconcelos.volleymatch.dto.auth.LoginRequest;
@@ -16,6 +17,7 @@ import vasconcelos.volleymatch.dto.team.TeamDto;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -58,6 +60,27 @@ class DataIsolationIT extends BaseIT {
                 new ParameterizedTypeReference<>() {});
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    /** MV-006: a team shared with nobody stays hidden on the sharing endpoints. Members: see TeamSharingIT. */
+    @Test
+    void should_return404_when_using_sharing_endpoints_on_other_users_team() {
+        String tokenA = registerAndLogin("iso_share_a@test.com", "isosharea", PASSWORD);
+        String tokenB = registerAndLogin("iso_share_b@test.com", "isoshareb", PASSWORD);
+        ResponseEntity<ApiResponse<TeamDto>> created = restTemplate.exchange("/api/v1/teams", HttpMethod.POST,
+                authEntity(new CreateTeamRequest("Private Team", "Lyon", "red"), tokenA),
+                new ParameterizedTypeReference<>() {});
+        String team = "/api/v1/teams/" + created.getBody().data().id();
+
+        assertThat(status(HttpMethod.POST, team + ":addMember", Map.of("pseudo", "isoshareb"), tokenB))
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(status(HttpMethod.GET, team + "/members", null, tokenB)).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(status(HttpMethod.DELETE, team + "/members/" + UUID.randomUUID(), null, tokenB))
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    private HttpStatusCode status(HttpMethod method, String url, Object body, String token) {
+        return restTemplate.exchange(url, method, authEntity(body, token), String.class).getStatusCode();
     }
 
     private String registerAndLogin(String email, String pseudo, String password) {

@@ -19,7 +19,6 @@ import vasconcelos.volleymatch.model.live.LiveSessionStatus;
 import vasconcelos.volleymatch.model.team.Team;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.LiveSessionRepository;
-import vasconcelos.volleymatch.repository.TeamRepository;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -40,7 +39,7 @@ public class LiveSessionService {
     static final int MAX_CODE_ATTEMPTS = 10;
 
     private final LiveSessionRepository liveSessionRepository;
-    private final TeamRepository teamRepository;
+    private final TeamAccessService teamAccessService;
     private final LiveSessionMapper liveSessionMapper;
     private final LiveSessionCodeGenerator codeGenerator;
     private final LiveStatsPayloadValidator payloadValidator;
@@ -53,7 +52,7 @@ public class LiveSessionService {
     public LiveSessionDto create(CreateLiveSessionRequest request) {
         validateCreate(request);
         AppUser user = authService.getCurrentUser();
-        Team team = teamRepository.findByIdAndUser(request.teamId(), user)
+        Team team = teamAccessService.findTeamForRecording(request.teamId(), user)
                 .orElseThrow(() -> new ForbiddenException("Team does not belong to the current user"));
 
         Instant now = now();
@@ -82,7 +81,7 @@ public class LiveSessionService {
         LiveSession session = liveSessionRepository.findByIdForUpdate(sessionId)
                 .filter(this::isNotExpired)
                 .orElseThrow(() -> notFound(sessionId));
-        checkOwner(session, user);
+        checkDriver(session, user);
         if (session.getStatus() == LiveSessionStatus.ENDED) {
             throw new LiveSessionEndedException("Live session has ended");
         }
@@ -110,19 +109,18 @@ public class LiveSessionService {
         RequestChecks.require(request.showPlayerNames(), "showPlayerNames");
         AppUser user = authService.getCurrentUser();
         LiveSession session = loadOwned(sessionId, user);
-        session.setShowPlayerNames(request.showPlayerNames());
-        session.setUpdatedAt(now());
+        showPlayerNames(session, request.showPlayerNames());
         return toDto(session);
     }
 
     /**
      * Links the saved match to the live session and ends it. Never fails the match save:
-     * an unknown, expired or foreign session is ignored.
+     * an unknown, expired or foreign session, or one of a team the user left, is ignored.
      */
     public void attachMatch(UUID sessionId, String matchId, AppUser user) {
-        Optional<LiveSession> found = liveSessionRepository.findById(sessionId)
+        Optional<LiveSession> found = liveSessionRepository.findByIdForUpdate(sessionId)
                 .filter(this::isNotExpired)
-                .filter(s -> s.getOwner().getId().equals(user.getId()));
+                .filter(s -> isDriver(s, user));
         if (found.isEmpty()) {
             log.warn("Ignoring liveSessionId {} on match {}: unknown, expired or not owned", sessionId, matchId);
             return;
@@ -130,6 +128,22 @@ public class LiveSessionService {
         LiveSession session = found.get();
         session.setMatchId(matchId);
         markEnded(session);
+    }
+
+    /**
+     * A member loses access to the team: nobody can drive their sessions any more, so none may keep running or
+     * showing player names. Those already ended are included, since their public page stays online until they expire.
+     */
+    public void revokeSessionsOf(Long teamId, UUID ownerId) {
+        liveSessionRepository.findUnexpiredForUpdate(teamId, ownerId, now()).forEach(session -> {
+            markEnded(session);
+            showPlayerNames(session, false);
+        });
+    }
+
+    private void showPlayerNames(LiveSession session, boolean show) {
+        session.setShowPlayerNames(show);
+        session.setUpdatedAt(now());
     }
 
     private void markEnded(LiveSession session) {
@@ -143,18 +157,28 @@ public class LiveSessionService {
         session.setExpiresAt(now.plus(ENDED_TTL));
     }
 
+    /**
+     * Locks the row, like every change of a session: the update writes all its columns, and would otherwise put back
+     * the status or snapshot read before a simultaneous change.
+     */
     private LiveSession loadOwned(UUID sessionId, AppUser user) {
-        LiveSession session = liveSessionRepository.findById(sessionId)
+        LiveSession session = liveSessionRepository.findByIdForUpdate(sessionId)
                 .filter(this::isNotExpired)
                 .orElseThrow(() -> notFound(sessionId));
-        checkOwner(session, user);
+        checkDriver(session, user);
         return session;
     }
 
-    private void checkOwner(LiveSession session, AppUser user) {
-        if (!session.getOwner().getId().equals(user.getId())) {
+    private void checkDriver(LiveSession session, AppUser user) {
+        if (!isDriver(session, user)) {
             throw new ForbiddenException("Live session does not belong to the current user");
         }
+    }
+
+    /** Only its creator drives a session, as long as they have access to the team. */
+    private boolean isDriver(LiveSession session, AppUser user) {
+        return session.getOwner().getId().equals(user.getId())
+                && teamAccessService.canAccess(session.getTeam(), user);
     }
 
     private boolean isNotExpired(LiveSession session) {

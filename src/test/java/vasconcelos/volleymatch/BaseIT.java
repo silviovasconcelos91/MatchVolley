@@ -16,9 +16,9 @@ import vasconcelos.volleymatch.dto.auth.LoginRequest;
 import vasconcelos.volleymatch.dto.auth.RegisterRequest;
 import vasconcelos.volleymatch.dto.common.ApiResponse;
 
-// Every test logs in from the same IP: the auth rate limit has its own test (AuthRateLimitIT).
+// Every test calls from the same IP: the rate limits have their own tests (AuthRateLimitIT, AddMemberRateLimitIT).
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "app.auth.rate-limit-per-minute=100000")
+        properties = {"app.auth.rate-limit-per-minute=100000", "app.team.add-member-rate-limit-per-minute=100000"})
 @ActiveProfiles("test")
 @AutoConfigureTestRestTemplate
 public abstract class BaseIT {

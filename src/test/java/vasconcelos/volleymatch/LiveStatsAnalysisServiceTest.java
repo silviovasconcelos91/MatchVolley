@@ -28,16 +28,15 @@ import vasconcelos.volleymatch.model.match.MatchResult;
 import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.model.match.VolleyPosition;
 import vasconcelos.volleymatch.model.user.AppUser;
-import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.service.AuthService;
 import vasconcelos.volleymatch.service.LiveStatsAnalysisService;
+import vasconcelos.volleymatch.service.TeamAccessService;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,7 +48,7 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class LiveStatsAnalysisServiceTest {
 
-    @Mock private MatchLiveSessionRepository liveSessionRepository;
+    @Mock private TeamAccessService teamAccessService;
     @Mock private AuthService authService;
     @InjectMocks private LiveStatsAnalysisService service;
 
@@ -304,7 +303,7 @@ class LiveStatsAnalysisServiceTest {
                 LiveSnapshotFixtures.timeout(2, Side.opp)
         );
         var sess = sessionWith("m-to", List.of(setEvent(1, events)));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-to", testUser)).thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-to", testUser)).thenReturn(sess);
 
         LiveMatchAnalysisResponse result = service.getMatchAnalysis("m-to");
 
@@ -358,7 +357,7 @@ class LiveStatsAnalysisServiceTest {
                 event(2, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)
         );
         var sess = sessionWith("m-malus", List.of(setEvent(1, events)));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-malus", testUser)).thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-malus", testUser)).thenReturn(sess);
 
         LiveMatchAnalysisResponse result = service.getMatchAnalysis("m-malus");
 
@@ -378,7 +377,7 @@ class LiveStatsAnalysisServiceTest {
                 event(2, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)
         );
         var sess = sessionWith("m-malus-player", List.of(setEvent(1, events)));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-malus-player", testUser)).thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-malus-player", testUser)).thenReturn(sess);
 
         LiveMatchAnalysisResponse result = service.getMatchAnalysis("m-malus-player");
 
@@ -395,7 +394,7 @@ class LiveStatsAnalysisServiceTest {
                 event(3, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)
         );
         var sess = sessionWith("m-start", List.of(setEvent(1, events)));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-start", testUser)).thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-start", testUser)).thenReturn(sess);
 
         LiveMatchAnalysisResponse result = service.getMatchAnalysis("m-start");
 
@@ -408,7 +407,7 @@ class LiveStatsAnalysisServiceTest {
         var withEvents = setEvent(1, List.of(event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)));
         var noEvents = setEvent(2, null);
         var sess = sessionWith("m-zero", List.of(withEvents, noEvents));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-zero", testUser)).thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-zero", testUser)).thenReturn(sess);
 
         LiveMatchAnalysisResponse result = service.getMatchAnalysis("m-zero");
 
@@ -430,7 +429,7 @@ class LiveStatsAnalysisServiceTest {
                 LiveSnapshotFixtures.myFault(7, 8L, 2, "Leroy")
         );
         var sess = sessionWith("m-char", List.of(setEvent(1, events)));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-char", testUser)).thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-char", testUser)).thenReturn(sess);
 
         var set = service.getMatchAnalysis("m-char").sets().get(0);
 
@@ -461,7 +460,7 @@ class LiveStatsAnalysisServiceTest {
                 LiveSnapshotFixtures.opponentFault(2, 9)
         );
         var sess = sessionWith("m-unordered", List.of(setEvent(1, events)));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-unordered", testUser)).thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-unordered", testUser)).thenReturn(sess);
 
         List<TimelineEntryDto> timeline = service.getMatchAnalysis("m-unordered").sets().get(0).timeline();
 
@@ -479,7 +478,7 @@ class LiveStatsAnalysisServiceTest {
                 LiveSnapshotFixtures.attackPoint(1, 3L, 7, "Dupont")
         );
         var sess = sessionWith("m-unordered-to", List.of(setEvent(1, events)));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-unordered-to", testUser)).thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-unordered-to", testUser)).thenReturn(sess);
 
         List<LiveTimeoutDto> timeouts = service.getMatchAnalysis("m-unordered-to").sets().get(0).timeouts();
 
@@ -515,7 +514,7 @@ class LiveStatsAnalysisServiceTest {
                 LiveSnapshotFixtures.opponentPoint(3, 12)
         );
         var sess = sessionWith("m-legacy-to", List.of(setEvent(1, events)));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-legacy-to", testUser)).thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-legacy-to", testUser)).thenReturn(sess);
 
         var set = service.getMatchAnalysis("m-legacy-to").sets().get(0);
 
@@ -617,7 +616,8 @@ class LiveStatsAnalysisServiceTest {
 
     @Test
     void should_throw404_when_matchNotFound() {
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("x", testUser)).thenReturn(Optional.empty());
+        when(teamAccessService.requireLiveStats("x", testUser))
+                .thenThrow(new NoSuchElementException("Match not found: x"));
         assertThatThrownBy(() -> service.getMatchAnalysis("x"))
                 .isInstanceOf(NoSuchElementException.class);
     }
@@ -629,8 +629,8 @@ class LiveStatsAnalysisServiceTest {
                 event(2, Side.mine, "ace",       ActionCategory.point, "Ace",     Side.mine, 5L, 1, null, 5)
         );
         var sess = sessionWith("m-01", List.of(setEvent(1, events)));
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("m-01", testUser))
-                .thenReturn(Optional.of(sess));
+        when(teamAccessService.requireLiveStats("m-01", testUser))
+                .thenReturn(sess);
 
         LiveMatchAnalysisResponse result = service.getMatchAnalysis("m-01");
 

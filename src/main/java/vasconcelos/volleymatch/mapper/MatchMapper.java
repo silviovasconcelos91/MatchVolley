@@ -9,5 +9,6 @@ import vasconcelos.volleymatch.model.match.Match;
 public interface MatchMapper {
 
     @Mapping(target = "result", expression = "java(match.getResult() != null ? match.getResult().name().toLowerCase() : null)")
+    @Mapping(target = "recordedBy", source = "recordedBy.pseudo")
     MatchDto toMatchDto(Match match);
 }

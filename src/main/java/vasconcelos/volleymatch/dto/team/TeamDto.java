@@ -1,5 +1,7 @@
 package vasconcelos.volleymatch.dto.team;
 
+import vasconcelos.volleymatch.model.team.TeamAccess;
+
 import java.util.List;
 
 public record TeamDto(
@@ -7,5 +9,6 @@ public record TeamDto(
         String name,
         String city,
         String logoColor,
-        List<TeamPlayerDto> players
+        List<TeamPlayerDto> players,
+        TeamAccess access
 ) {}

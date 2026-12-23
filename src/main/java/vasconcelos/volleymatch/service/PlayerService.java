@@ -21,6 +21,7 @@ import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.repository.PlayerRepository;
 import vasconcelos.volleymatch.repository.TeamRepository;
+import vasconcelos.volleymatch.service.TeamAccessService.AccessibleTeam;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -40,16 +41,16 @@ public class PlayerService {
     private final MatchLiveSessionRepository liveSessionRepository;
     private final PlayerMapper playerMapper;
     private final AuthService authService;
+    private final TeamAccessService teamAccessService;
 
     public PlayerSeasonStatsResponse getPlayerSeasonStats(Long playerId, Long teamId) {
         AppUser user = authService.getCurrentUser();
-        if (!playerRepository.existsByIdAndUser(playerId, user)) {
+        AccessibleTeam accessible = teamAccessService.requireTeam(teamId, user);
+        if (!teamAccessService.canReadPlayerStats(playerId, accessible, user)) {
             throw new NoSuchElementException("Player not found: " + playerId);
         }
-        if (!teamRepository.existsByIdAndUser(teamId, user)) {
-            throw new NoSuchElementException("Team not found: " + teamId);
-        }
-        List<MatchLiveSession> sessions = liveSessionRepository.findByMatch_TeamIdAndMatch_User(teamId, user);
+        List<MatchLiveSession> sessions = liveSessionRepository
+                .findByMatch_TeamIdAndMatch_User(teamId, accessible.team().getUser());
 
         int matchCount = 0;
         int setCount = 0;

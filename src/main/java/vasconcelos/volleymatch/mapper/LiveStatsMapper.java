@@ -25,6 +25,7 @@ public interface LiveStatsMapper {
     @Mapping(target = "oppSets", source = "setsWon.opp")
     @Mapping(target = "result", expression = "java(request.setsWon().mine() > request.setsWon().opp() ? MatchResult.WON : MatchResult.LOST)")
     @Mapping(target = "user", ignore = true)
+    @Mapping(target = "recordedBy", ignore = true)
     Match toMatchEntity(LiveStatsRequest request);
 
     @Mapping(target = "id", ignore = true)

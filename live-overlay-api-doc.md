@@ -33,6 +33,14 @@ POST /live-sessions/{id}:end       → ENDED      (ou POST /matches/{matchId}/li
 
 Une session expirée répond `404` partout ; elle est supprimée par un job horaire.
 
+### Équipe partagée
+
+Un membre d'une équipe partagée (`team-sharing-api-doc.md`) peut créer une session pour elle et la mener jusqu'au match final. Une session n'est pilotée que par le compte qui l'a créée : le propriétaire de l'équipe et les autres membres reçoivent `403`.
+
+S'il est retiré de l'équipe ou la quitte, sa session en cours pour cette équipe passe aussitôt en `ENDED` (l'overlay garde le dernier score) et ses appels suivants (snapshot, `PATCH`, `:end`) reçoivent `403`. L'enregistrement final du match est refusé (`404`) : la saisie en cours est perdue. Ses sessions pour d'autres équipes continuent.
+
+Les noms des joueurs sont aussi masqués (`showPlayerNames` passe à `false`) sur toutes ses sessions non expirées pour cette équipe, y compris celles déjà terminées. L'`ETag` change : un overlay ouvert les retire au poll suivant.
+
 ---
 
 ## 1. Créer une session
@@ -54,7 +62,7 @@ Content-Type: application/json
 
 | Champ | Type | Requis | Description |
 |---|---|---|---|
-| `teamId` | `number` | oui | Équipe de l'utilisateur |
+| `teamId` | `number` | oui | Équipe de l'utilisateur, ou partagée avec lui (voir `team-sharing-api-doc.md`) |
 | `title` | `string` | oui | Max 255 caractères |
 | `venue` | `"home"` \| `"away"` | oui | |
 | `showPlayerNames` | `boolean` | non | Défaut `false` : la vue publique n'expose que les numéros de maillot |
@@ -91,7 +99,7 @@ Content-Type: application/json
 | `201` | Créée |
 | `400` | `teamId` manquant, `title` vide, `venue` invalide |
 | `401` | Token absent ou invalide |
-| `403` | L'équipe n'appartient pas à l'utilisateur |
+| `403` | L'équipe n'appartient pas à l'utilisateur et n'est pas partagée avec lui |
 
 ---
 
@@ -190,7 +198,7 @@ Le message ne contient jamais de nom de classe Java ni de trace. Une valeur `nul
 | `200` | Appliqué ou ignoré (voir `applied`) |
 | `400` | Payload invalide |
 | `401` | Token absent ou invalide |
-| `403` | La session appartient à un autre utilisateur |
+| `403` | La session appartient à un autre utilisateur, ou son créateur n'a plus accès à l'équipe |
 | `404` | Session inconnue ou expirée |
 | `409` | Session terminée (`ENDED`) |
 | `413` | Body > 1 Mo |
@@ -234,7 +242,7 @@ Idempotent : un second appel renvoie la session sans modifier `endedAt`.
 |---|---|
 | `200` | Terminée (ou déjà terminée) |
 | `401` | Token absent ou invalide |
-| `403` | La session appartient à un autre utilisateur |
+| `403` | La session appartient à un autre utilisateur, ou son créateur n'a plus accès à l'équipe |
 | `404` | Session inconnue ou expirée |
 
 ---
@@ -277,9 +285,9 @@ Seul `showPlayerNames` est modifiable (les autres champs sont ignorés). Autoris
 ```
 
 Si la session appartient à l'utilisateur : `matchId` est enregistré sur la session et elle passe en `ENDED` (comme `:end`).
-Si l'ID est inconnu, expiré ou appartient à un autre utilisateur, il est **ignoré** : le match est quand même enregistré (`201`). Sans ce champ, le comportement est inchangé.
+Si l'ID est inconnu, expiré, appartient à un autre utilisateur ou concerne une équipe à laquelle l'utilisateur n'a plus accès, il est **ignoré** : le match est quand même enregistré (`201`). Sans ce champ, le comportement est inchangé.
 
-Le payload est validé avec les **mêmes règles** que `PUT …/snapshot` (voir « Règles de validation (`400`) ») : un payload invalide renvoie `400`, un `teamId` d'un autre utilisateur `404`, et rien n'est enregistré (ni match, ni clôture de session).
+Le payload est validé avec les **mêmes règles** que `PUT …/snapshot` (voir « Règles de validation (`400`) ») : un payload invalide renvoie `400`, un `teamId` d'un autre utilisateur, non partagé, `404`, et rien n'est enregistré (ni match, ni clôture de session).
 
 ---
 

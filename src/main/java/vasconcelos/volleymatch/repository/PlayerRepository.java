@@ -13,6 +13,7 @@ public interface PlayerRepository extends JpaRepository<Player, Long> {
     List<Player> findAllByUser(AppUser user);
     Optional<Player> findByIdAndUser(Long id, AppUser user);
     boolean existsByIdAndUser(Long id, AppUser user);
+    boolean existsByIdAndTeams_Id(Long id, Long teamId);
 
     @Query("SELECT p FROM Player p WHERE p.id IN :ids AND p.user = :user")
     List<Player> findAllByIdInAndUser(@Param("ids") List<Long> ids, @Param("user") AppUser user);

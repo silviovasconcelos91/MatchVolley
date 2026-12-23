@@ -7,13 +7,16 @@ import vasconcelos.volleymatch.model.team.Team;
 import vasconcelos.volleymatch.model.user.AppUser;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface TeamRepository extends JpaRepository<Team, Long> {
-    List<Team> findAllByUser(AppUser user);
-    Optional<Team> findByIdAndUser(Long id, AppUser user);
-    boolean existsByIdAndUser(Long id, AppUser user);
 
     @Query("SELECT t FROM Team t WHERE t.id IN :ids AND t.user = :user")
     List<Team> findAllByIdInAndUser(@Param("ids") List<Long> ids, @Param("user") AppUser user);
+
+    /** Teams owned by the user or shared with them, each once, with their owner. */
+    @Query("""
+            SELECT t FROM Team t JOIN FETCH t.user
+            WHERE t.user = :user OR t.id IN (SELECT m.team.id FROM TeamMember m WHERE m.user = :user)
+            """)
+    List<Team> findAllAccessibleBy(@Param("user") AppUser user);
 }

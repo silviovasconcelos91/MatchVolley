@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class AuthService {
 
-    private static final int MAX_PSEUDO_LENGTH = 100;
+    static final int MAX_PSEUDO_LENGTH = 100;
     private static final int MIN_PASSWORD_CHARS = 8;
     /** BCrypt limit: bytes beyond it cannot be hashed. */
     private static final int MAX_PASSWORD_BYTES = 72;
@@ -44,14 +44,16 @@ public class AuthService {
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
-        validateRegistration(request);
+        // Spaces around a pseudo are invisible: they would make two accounts look the same.
+        String pseudo = request.pseudo() == null ? null : request.pseudo().strip();
+        validateRegistration(request, pseudo);
         if (appUserRepository.existsByEmail(request.email()))
             throw new ConflictException("Email already in use");
-        if (appUserRepository.existsByPseudo(request.pseudo()))
+        if (appUserRepository.existsByPseudo(pseudo))
             throw new ConflictException("Pseudo already in use");
         AppUser user = AppUser.builder()
                 .email(request.email())
-                .pseudo(request.pseudo())
+                .pseudo(pseudo)
                 .password(passwordEncoder.encode(request.password()))
                 .build();
         AppUser saved = appUserRepository.save(user);
@@ -94,12 +96,12 @@ public class AuthService {
                 .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
     }
 
-    private static void validateRegistration(RegisterRequest request) {
+    private static void validateRegistration(RegisterRequest request, String pseudo) {
         String email = request.email();
         if (email == null || email.length() > RequestChecks.MAX_TEXT_LENGTH || !EMAIL.matcher(email).matches()) {
             throw new BadRequestException("email must be a valid address");
         }
-        RequestChecks.requireText(request.pseudo(), "pseudo", MAX_PSEUDO_LENGTH);
+        RequestChecks.requireText(pseudo, "pseudo", MAX_PSEUDO_LENGTH);
         String password = request.password();
         if (password == null || password.length() < MIN_PASSWORD_CHARS
                 || password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {

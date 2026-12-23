@@ -15,19 +15,21 @@ import vasconcelos.volleymatch.dto.live.LiveStatsSavedResponse;
 import vasconcelos.volleymatch.dto.live.SetsWonDto;
 import vasconcelos.volleymatch.exception.ConflictException;
 import vasconcelos.volleymatch.exception.BadRequestException;
+import vasconcelos.volleymatch.exception.ForbiddenException;
 import vasconcelos.volleymatch.mapper.LiveStatsMapper;
 import vasconcelos.volleymatch.model.match.Match;
 import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.match.MatchResult;
 import vasconcelos.volleymatch.model.match.Side;
+import vasconcelos.volleymatch.model.team.Team;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.repository.MatchRepository;
-import vasconcelos.volleymatch.repository.TeamRepository;
 import vasconcelos.volleymatch.service.AuthService;
 import vasconcelos.volleymatch.service.LiveSessionService;
 import vasconcelos.volleymatch.service.LiveStatsPayloadValidator;
 import vasconcelos.volleymatch.service.LiveStatsService;
+import vasconcelos.volleymatch.service.TeamAccessService;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -54,7 +57,7 @@ class LiveStatsServiceTest {
     private MatchLiveSessionRepository liveSessionRepository;
 
     @Mock
-    private TeamRepository teamRepository;
+    private TeamAccessService teamAccessService;
 
     @Mock
     private LiveStatsMapper liveStatsMapper;
@@ -72,13 +75,16 @@ class LiveStatsServiceTest {
     private LiveStatsService liveStatsService;
 
     private AppUser testUser;
+    private AppUser teamOwner;
 
     @BeforeEach
     void setUp() {
         testUser = AppUser.builder()
                 .email("test@test.com").pseudo("test").password("hashed").build();
         when(authService.getCurrentUser()).thenReturn(testUser);
-        when(teamRepository.existsByIdAndUser(42L, testUser)).thenReturn(true);
+        teamOwner = AppUser.builder().email("owner@test.com").pseudo("owner").password("hashed").build();
+        when(teamAccessService.findTeamForRecording(42L, testUser))
+                .thenReturn(Optional.of(Team.builder().id(42L).user(teamOwner).build()));
     }
 
     @Test
@@ -99,6 +105,8 @@ class LiveStatsServiceTest {
 
         assertThat(response.matchId()).isEqualTo("match-live-01");
         verify(matchRepository).save(match);
+        assertThat(match.getUser()).as("the match belongs to the owner of the team").isSameAs(teamOwner);
+        assertThat(match.getRecordedBy()).isSameAs(testUser);
         verify(liveSessionRepository).save(session);
     }
 
@@ -128,6 +136,41 @@ class LiveStatsServiceTest {
     }
 
     @Test
+    void should_throw_404_and_persist_nothing_when_team_is_not_accessible() {
+        LiveStatsRequest request = buildRequest("match-foreign", 2, 1);
+        when(teamAccessService.findTeamForRecording(42L, testUser)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> liveStatsService.saveLiveStats(request))
+                .isInstanceOf(NoSuchElementException.class)
+                .hasMessage("Team not found: 42");
+        verify(matchRepository, never()).save(any());
+    }
+
+    @Test
+    void should_delete_match_with_or_without_live_stats_when_user_owns_it() {
+        Match match = buildMatch("match-del", 2, 1, MatchResult.WON);
+        MatchLiveSession session = MatchLiveSession.builder().match(match).build();
+        when(teamAccessService.requireOwnedMatchForUpdate("match-del", testUser)).thenReturn(match);
+        when(liveSessionRepository.findByMatchId("match-del")).thenReturn(Optional.of(session), Optional.empty());
+
+        liveStatsService.deleteMatch("match-del");
+        liveStatsService.deleteMatch("match-del");
+
+        verify(liveSessionRepository, times(1)).delete(session);
+        verify(matchRepository, times(2)).delete(match);
+    }
+
+    @Test
+    void should_delete_nothing_when_user_does_not_own_match() {
+        when(teamAccessService.requireOwnedMatchForUpdate("match-del", testUser))
+                .thenThrow(new ForbiddenException("Only the owner of the team can delete a match"));
+
+        assertThatThrownBy(() -> liveStatsService.deleteMatch("match-del")).isInstanceOf(ForbiddenException.class);
+        verify(liveSessionRepository, never()).delete(any());
+        verify(matchRepository, never()).delete(any());
+    }
+
+    @Test
     void should_return_reconstructed_payload_when_match_exists() {
         LiveStatsResponse expected = new LiveStatsResponse(
                 "match-live-02", 42L, "Les Lynx", "VSL vs Grenoble", "home",
@@ -136,8 +179,7 @@ class LiveStatsServiceTest {
                 .teamName("Les Lynx").recordedAt(Instant.now())
                 .setsWonMine(2).setsWonOpp(0).build();
 
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("match-live-02", testUser))
-                .thenReturn(Optional.of(session));
+        when(teamAccessService.requireLiveStats("match-live-02", testUser)).thenReturn(session);
         when(liveStatsMapper.toResponse(session)).thenReturn(expected);
 
         LiveStatsResponse result = liveStatsService.getLiveStats("match-live-02");
@@ -148,8 +190,8 @@ class LiveStatsServiceTest {
 
     @Test
     void should_throw_404_when_match_not_found() {
-        when(liveSessionRepository.findByMatch_IdAndMatch_User("unknown", testUser))
-                .thenReturn(Optional.empty());
+        when(teamAccessService.requireLiveStats("unknown", testUser))
+                .thenThrow(new NoSuchElementException("Match not found: unknown"));
 
         assertThatThrownBy(() -> liveStatsService.getLiveStats("unknown"))
                 .isInstanceOf(NoSuchElementException.class)

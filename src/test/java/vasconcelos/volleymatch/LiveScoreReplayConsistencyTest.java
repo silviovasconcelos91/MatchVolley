@@ -15,16 +15,15 @@ import vasconcelos.volleymatch.model.match.MatchResult;
 import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.LiveSessionRepository;
-import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.service.AuthService;
 import vasconcelos.volleymatch.service.LivePublicViewService;
 import vasconcelos.volleymatch.service.LiveStatsAnalysisService;
+import vasconcelos.volleymatch.service.TeamAccessService;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -46,10 +45,10 @@ class LiveScoreReplayConsistencyTest {
 
     private final LivePublicViewService overlay = new LivePublicViewService(
             mock(LiveSessionRepository.class), Mappers.getMapper(LiveSessionMapper.class), Clock.systemUTC());
-    private final MatchLiveSessionRepository matchLiveSessionRepository = mock(MatchLiveSessionRepository.class);
+    private final TeamAccessService teamAccessService = mock(TeamAccessService.class);
     private final AuthService authService = mock(AuthService.class);
     private final LiveStatsAnalysisService analysis =
-            new LiveStatsAnalysisService(matchLiveSessionRepository, authService);
+            new LiveStatsAnalysisService(teamAccessService, authService);
 
     @Test
     void should_give_same_score_progression_in_overlay_and_analysis_when_set_is_stored_unordered() {
@@ -93,7 +92,7 @@ class LiveScoreReplayConsistencyTest {
                 .setsWonMine(0).setsWonOpp(0).sets(List.of(setEvent)).build();
         session.setMatch(match);
         when(authService.getCurrentUser()).thenReturn(user);
-        when(matchLiveSessionRepository.findByMatch_IdAndMatch_User("m-cross", user)).thenReturn(Optional.of(session));
+        when(teamAccessService.requireLiveStats("m-cross", user)).thenReturn(session);
         return analysis.getMatchAnalysis("m-cross").sets().getFirst();
     }
 }

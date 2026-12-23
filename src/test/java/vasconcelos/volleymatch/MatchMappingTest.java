@@ -9,6 +9,7 @@ import vasconcelos.volleymatch.mapper.LiveStatsMapper;
 import vasconcelos.volleymatch.mapper.MatchMapper;
 import vasconcelos.volleymatch.model.match.Match;
 import vasconcelos.volleymatch.model.match.MatchResult;
+import vasconcelos.volleymatch.model.user.AppUser;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -51,7 +52,8 @@ class MatchMappingTest {
     @Test
     void should_returnLowercaseResult_when_matchMappedToDto() {
         Match match = Match.builder().id("m-1").teamId(42L).title("VSL vs Grenoble").home(true)
-                .date(LocalDate.of(2026, 6, 5)).result(MatchResult.WON).mySets(3).oppSets(1).build();
+                .date(LocalDate.of(2026, 6, 5)).result(MatchResult.WON).mySets(3).oppSets(1)
+                .recordedBy(AppUser.builder().pseudo("member").build()).build();
 
         MatchDto dto = matchMapper.toMatchDto(match);
 
@@ -60,5 +62,6 @@ class MatchMappingTest {
         assertThat(dto.home()).isTrue();
         assertThat(dto.mySets()).isEqualTo(3);
         assertThat(dto.oppSets()).isEqualTo(1);
+        assertThat(dto.recordedBy()).isEqualTo("member");
     }
 }

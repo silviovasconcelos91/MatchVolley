@@ -13,10 +13,12 @@ import vasconcelos.volleymatch.mapper.MatchMapper;
 import vasconcelos.volleymatch.mapper.TeamMapper;
 import vasconcelos.volleymatch.model.player.Player;
 import vasconcelos.volleymatch.model.team.Team;
+import vasconcelos.volleymatch.model.team.TeamAccess;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.MatchRepository;
 import vasconcelos.volleymatch.repository.PlayerRepository;
 import vasconcelos.volleymatch.repository.TeamRepository;
+import vasconcelos.volleymatch.service.TeamAccessService.AccessibleTeam;
 
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -36,28 +38,27 @@ public class TeamService {
     private final TeamMapper teamMapper;
     private final MatchMapper matchMapper;
     private final AuthService authService;
+    private final TeamAccessService teamAccessService;
     private final EntityManager entityManager;
 
     public List<MatchDto> getMatchesByTeam(Long teamId) {
         AppUser user = authService.getCurrentUser();
-        if (!teamRepository.existsByIdAndUser(teamId, user)) {
-            throw new NoSuchElementException("Team not found: " + teamId);
-        }
-        return matchRepository.findByTeamIdAndUser(teamId, user).stream()
+        Team team = teamAccessService.requireTeam(teamId, user).team();
+        return matchRepository.findByTeamIdAndUser(teamId, team.getUser()).stream()
                 .map(matchMapper::toMatchDto)
                 .toList();
     }
 
     public List<TeamDto> getAllTeams() {
         AppUser user = authService.getCurrentUser();
-        return teamRepository.findAllByUser(user).stream()
-                .map(teamMapper::toDto)
+        return teamAccessService.findTeams(user).stream()
+                .map(this::toDto)
                 .toList();
     }
 
     public TeamDto getTeam(Long id) {
         AppUser user = authService.getCurrentUser();
-        return teamMapper.toDto(findOwnedTeam(id, user));
+        return toDto(teamAccessService.requireTeam(id, user));
     }
 
     @Transactional
@@ -68,7 +69,7 @@ public class TeamService {
         AppUser user = authService.getCurrentUser();
         Team entity = teamMapper.toEntity(request);
         entity.setUser(user);
-        return teamMapper.toDto(teamRepository.save(entity));
+        return teamMapper.toDto(teamRepository.save(entity), TeamAccess.OWNER);
     }
 
     @Transactional
@@ -84,7 +85,7 @@ public class TeamService {
     private TeamDto changePlayers(Long teamId, List<Long> playerIds, BiConsumer<Player, Team> change) {
         RequestChecks.require(playerIds, "playerIds");
         AppUser user = authService.getCurrentUser();
-        Team team = findOwnedTeam(teamId, user);
+        Team team = teamAccessService.requireOwnedTeam(teamId, user);
         List<Long> distinctIds = playerIds.stream().distinct().toList();
         List<Player> players = playerRepository.findAllByIdInAndUser(distinctIds, user);
         if (players.size() != distinctIds.size()) {
@@ -94,11 +95,10 @@ public class TeamService {
         playerRepository.saveAll(players);
         playerRepository.flush();
         entityManager.refresh(team);
-        return teamMapper.toDto(team);
+        return teamMapper.toDto(team, TeamAccess.OWNER);
     }
 
-    private Team findOwnedTeam(Long id, AppUser user) {
-        return teamRepository.findByIdAndUser(id, user)
-                .orElseThrow(() -> new NoSuchElementException("Team not found: " + id));
+    private TeamDto toDto(AccessibleTeam accessible) {
+        return teamMapper.toDto(accessible.team(), accessible.access());
     }
 }

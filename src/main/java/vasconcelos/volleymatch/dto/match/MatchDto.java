@@ -2,6 +2,7 @@ package vasconcelos.volleymatch.dto.match;
 
 import java.time.LocalDate;
 
+/** @param recordedBy pseudo of the account that saved the match, null for matches saved before it was stored */
 public record MatchDto(
         String id,
         Long teamId,
@@ -10,5 +11,6 @@ public record MatchDto(
         LocalDate date,
         String result,
         Integer mySets,
-        Integer oppSets
+        Integer oppSets,
+        String recordedBy
 ) {}

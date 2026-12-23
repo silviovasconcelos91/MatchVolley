@@ -58,4 +58,10 @@ public class Match {
     @JoinColumn(name = "user_id", nullable = false)
     @Setter
     private AppUser user;
+
+    /** Account that saved the match: the owner of the team ({@link #user}) or a member. Null for older matches. */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "recorded_by_user_id")
+    @Setter
+    private AppUser recordedBy;
 }
