@@ -6,18 +6,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import vasconcelos.volleymatch.dto.live.LiveActionDto;
+import vasconcelos.volleymatch.dto.live.LiveEventDto;
+import vasconcelos.volleymatch.dto.live.LivePlayerDto;
 import vasconcelos.volleymatch.dto.player.CreatePlayerRequest;
 import vasconcelos.volleymatch.dto.player.PlayerDto;
 import vasconcelos.volleymatch.dto.player.PlayerSeasonStatsResponse;
 import vasconcelos.volleymatch.dto.player.UpdatePlayerRequest;
 import vasconcelos.volleymatch.mapper.PlayerMapper;
-import vasconcelos.volleymatch.dto.live.LiveActionDto;
-import vasconcelos.volleymatch.dto.live.LiveEventDto;
-import vasconcelos.volleymatch.dto.live.LivePlayerDto;
+import vasconcelos.volleymatch.model.match.ActionCategory;
 import vasconcelos.volleymatch.model.match.Match;
 import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.match.MatchLiveSetEvent;
 import vasconcelos.volleymatch.model.match.MatchResult;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.model.match.VolleyPosition;
 import vasconcelos.volleymatch.model.player.Player;
 import vasconcelos.volleymatch.model.user.AppUser;
@@ -71,7 +73,7 @@ class PlayerServiceTest {
 
     // ── season stats (computed from live events) ─────────────────────────────
 
-    private LiveEventDto liveEvent(String team, Long playerId, VolleyPosition poste, String key, String category) {
+    private LiveEventDto liveEvent(Side team, Long playerId, VolleyPosition poste, String key, ActionCategory category) {
         return new LiveEventDto("ev", 1, 0L, team,
                 new LivePlayerDto(playerId, 7, "Dupont", 4, poste),
                 new LiveActionDto(key, key, category), null, null, null);
@@ -83,7 +85,7 @@ class PlayerServiceTest {
         List<MatchLiveSetEvent> sets = new java.util.ArrayList<>();
         for (int i = 0; i < eventsPerSet.size(); i++) {
             sets.add(MatchLiveSetEvent.builder().set(i + 1).scoreTeam(25).scoreOpp(20)
-                    .wonBy("mine").events(eventsPerSet.get(i)).build());
+                    .wonBy(Side.mine).events(eventsPerSet.get(i)).build());
         }
         MatchLiveSession session = MatchLiveSession.builder().teamName("Les Lynx").recordedAt(Instant.now())
                 .setsWonMine(2).setsWonOpp(0).sets(sets).build();
@@ -94,11 +96,11 @@ class PlayerServiceTest {
     @Test
     void should_returnSeasonStats_when_playerHasLiveMatches() {
         MatchLiveSession session = liveSession("m-1", List.of(
-                List.of(liveEvent("mine", 42L, VolleyPosition.Libero, "good_recv", "neutral"),
-                        liveEvent("mine", 42L, VolleyPosition.Libero, "ace", "point"),
-                        liveEvent("mine", 99L, VolleyPosition.R4, "attack_pt", "point"),
-                        liveEvent("opp", null, null, "attack_pt", "point")),
-                List.of(liveEvent("mine", 99L, VolleyPosition.R4, "attack_pt", "point"))));
+                List.of(liveEvent(Side.mine, 42L, VolleyPosition.Libero, "good_recv", ActionCategory.neutral),
+                        liveEvent(Side.mine, 42L, VolleyPosition.Libero, "ace", ActionCategory.point),
+                        liveEvent(Side.mine, 99L, VolleyPosition.R4, "attack_pt", ActionCategory.point),
+                        liveEvent(Side.opp, null, null, "attack_pt", ActionCategory.point)),
+                List.of(liveEvent(Side.mine, 99L, VolleyPosition.R4, "attack_pt", ActionCategory.point))));
         when(playerRepository.existsByIdAndUser(42L, testUser)).thenReturn(true);
         when(teamRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
         when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(1L, testUser)).thenReturn(List.of(session));
@@ -117,16 +119,54 @@ class PlayerServiceTest {
         assertThat(result.statsByPosition().get("Libero").setCount()).isEqualTo(1);
     }
 
+    /** PERF-002 (MV-005): a stored action without key (legacy row) is counted by category, without NPE. */
+    @Test
+    void should_count_category_and_not_fail_when_stored_action_has_no_key() {
+        MatchLiveSession m1 = liveSession("m-1", List.of(
+                List.of(liveEvent(Side.mine, 42L, VolleyPosition.R4, null, ActionCategory.point))));
+        when(playerRepository.existsByIdAndUser(42L, testUser)).thenReturn(true);
+        when(teamRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
+        when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(1L, testUser)).thenReturn(List.of(m1));
+
+        PlayerSeasonStatsResponse result = playerService.getPlayerSeasonStats(42L, 1L);
+
+        assertThat(result.totalStats().points()).isEqualTo(1);
+        assertThat(result.totalStats().attackPoints()).isZero();
+    }
+
+    /**
+     * CA-12 (MV-005): a timeout stored with a player (before the write path rejected it) is not an action of that
+     * player: no set, no match, no stat for it.
+     */
+    @Test
+    void should_ignore_timeout_carrying_player_when_computing_season_stats() {
+        MatchLiveSession m1 = liveSession("m-1", List.of(
+                List.of(liveEvent(Side.mine, 42L, VolleyPosition.Libero, "timeout", ActionCategory.neutral)),
+                List.of(liveEvent(Side.mine, 42L, VolleyPosition.R4, "good_recv", ActionCategory.neutral))));
+        MatchLiveSession m2 = liveSession("m-2", List.of(
+                List.of(liveEvent(Side.mine, 42L, VolleyPosition.Libero, "timeout", ActionCategory.neutral))));
+        when(playerRepository.existsByIdAndUser(42L, testUser)).thenReturn(true);
+        when(teamRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
+        when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(1L, testUser)).thenReturn(List.of(m1, m2));
+
+        PlayerSeasonStatsResponse result = playerService.getPlayerSeasonStats(42L, 1L);
+
+        assertThat(result.matchCount()).isEqualTo(1);
+        assertThat(result.setCount()).isEqualTo(1);
+        assertThat(result.totalStats().receptions()).isEqualTo(1);
+        assertThat(result.statsByPosition()).containsOnlyKeys("R4");
+    }
+
     @Test
     void should_aggregateStatsByPosition_when_playerHasMultiplePositions() {
         MatchLiveSession m1 = liveSession("m-1", List.of(
-                List.of(liveEvent("mine", 1L, VolleyPosition.Libero, "good_recv", "neutral"),
-                        liveEvent("mine", 1L, VolleyPosition.Libero, "recv_fault", "fault")),
-                List.of(liveEvent("mine", 1L, VolleyPosition.R4, "attack_pt", "point"),
-                        liveEvent("mine", 1L, VolleyPosition.R4, "attack_fault", "fault"))));
+                List.of(liveEvent(Side.mine, 1L, VolleyPosition.Libero, "good_recv", ActionCategory.neutral),
+                        liveEvent(Side.mine, 1L, VolleyPosition.Libero, "recv_fault", ActionCategory.fault)),
+                List.of(liveEvent(Side.mine, 1L, VolleyPosition.R4, "attack_pt", ActionCategory.point),
+                        liveEvent(Side.mine, 1L, VolleyPosition.R4, "attack_fault", ActionCategory.fault))));
         MatchLiveSession m2 = liveSession("m-2", List.of(
-                List.of(liveEvent("mine", 1L, VolleyPosition.R4, "block_pt", "point"),
-                        liveEvent("mine", 1L, VolleyPosition.R4, "serve_fault", "fault"))));
+                List.of(liveEvent(Side.mine, 1L, VolleyPosition.R4, "block_pt", ActionCategory.point),
+                        liveEvent(Side.mine, 1L, VolleyPosition.R4, "serve_fault", ActionCategory.fault))));
         when(playerRepository.existsByIdAndUser(1L, testUser)).thenReturn(true);
         when(teamRepository.existsByIdAndUser(2L, testUser)).thenReturn(true);
         when(liveSessionRepository.findByMatch_TeamIdAndMatch_User(2L, testUser)).thenReturn(List.of(m1, m2));

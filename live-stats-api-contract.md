@@ -14,7 +14,7 @@ Content-Type: application/json
 | Code | Cas |
 |---|---|
 | `201` | Match enregistré |
-| `400` | Payload invalide : mêmes règles que `PUT /live-sessions/{id}/snapshot` (voir `live-overlay-api-doc.md`, « Règles de validation »), dont les règles du malus (voir « Règles dérivées »). Rien n'est enregistré |
+| `400` | Payload invalide : mêmes règles que `PUT /live-sessions/{id}/snapshot` (voir `live-overlay-api-doc.md`, « Règles de validation »), dont les règles du malus et du temps mort (voir « Règles dérivées »). Rien n'est enregistré. Réponse enveloppée `{ "data": null, "message": "...", "status": 400 }`. Valeur hors vocabulaire ou de mauvais type : `"message": "Invalid value 'MINE' at sets[0].events[2].team"` (chemin JSON, indices compris) ; JSON illisible : `"Malformed JSON request body"` |
 | `401` | Token absent ou invalide |
 | `409` | `matchId` déjà enregistré |
 | `413` | Body > 1 Mo, rien n'est enregistré (même limite que `PUT /live-sessions/{id}/snapshot`). Réponse : `{ "data": null, "message": "Request body exceeds 1 MB", "status": 413 }`. Un match réel en est loin (~320 octets par event, soit ~3 000 events) |
@@ -259,7 +259,8 @@ Content-Type: application/json
 - `sequence` repart à `1` à chaque nouveau set.
 - `trajectory.from: null` pour ace et service réussi (zone départ non saisie).
 - `player.id: null` pour tous les events adversaires.
-- **Temps mort** : event `action: { key: "timeout", label: "Temps mort", category: "neutral" }`, `team` = équipe qui l'a demandé, `player: null`, `trajectory: null`, `scoredFor: null`. Placé à sa position dans la séquence du set. Ignoré dans le score et les stats d'actions.
+- **Temps mort** (règles imposées par le serveur : `400` sinon) : event `action: { key: "timeout", label: "Temps mort", category: "neutral" }`, `team` = équipe qui l'a demandé, `player: null`, `trajectory: null`, `scoredFor: null`. Un temps mort avec `player` non `null` → `400` `set N: event S: timeout must have player null`. Placé à sa position dans la séquence du set. Ignoré dans le score, les stats d'actions et les stats joueur.
+- **Vocabulaires fermés** : `team`, `scoredFor`, `wonBy` (`mine` | `opp`), `action.category` (`point` | `fault` | `neutral` | `malus`) et `poste` sont sensibles à la casse (les espaces en début et fin sont ignorés : `" mine"` est lu et stocké `mine`) ; toute autre valeur (dont un nombre) → `400` `Invalid value '<valeur>' at <chemin>`. `action.key` reste ouvert : une clé inconnue du serveur est acceptée et comptée sous son nom.
 - **Malus** (règles imposées par le serveur : `400` sinon) : handicap fixé en début de set, event `action: { key: "malus", label: "Malus", category: "malus" }`, `team` = équipe **pénalisée**, `malusAmount` ∈ `1` | `2`, `player: null`, `trajectory: null`, `scoredFor: null`. Au plus un malus par équipe et par set, de `sequence` inférieure à celle de tout event avec `scoredFor != null` (un temps mort ou une action neutre peut le précéder). Score d'un set = nombre d'events `scoredFor == équipe` − `malusAmount` des malus de l'équipe : il peut être négatif (ex. `-2` avant le premier point). Un malus n'est pas un point : ignoré pour le service, les derniers points, les meilleurs marqueurs et les stats d'actions.
 
 ---

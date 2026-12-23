@@ -16,7 +16,7 @@ Consommée par un front séparé (Expo/web) — les contrats API sont documenté
 controller/   → endpoints HTTP (aucune logique métier)
 service/      → logique métier, validation
 repository/   → Spring Data JPA
-model/        → entités JPA uniquement (par domaine : live, match, player, team, user)
+model/        → entités JPA et enums de vocabulaire du domaine (par domaine : live, match, player, team, user)
 dto/          → records request/response (par domaine) + dto/common/ApiResponse
 mapper/       → interfaces MapStruct
 exception/    → exceptions métier, traduites en HTTP par config/GlobalExceptionHandler

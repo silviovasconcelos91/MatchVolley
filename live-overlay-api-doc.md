@@ -170,12 +170,20 @@ Envoyer **l'état complet** du match (undo compris) : le snapshot est remplacé,
 - `sets` présent (peut être vide), au plus 10, `setNumber` entre 1 et 10 et unique (borne de sécurité : un set à égalité ne compte pour personne, un match peut dépasser 5 sets) ;
 - `wonBy` ∈ `mine` | `opp` | `null` ;
 - chaque event : `sequence` ≥ 1, `team` ∈ `mine` | `opp`, `player.jersey` présent (sauf temps mort et malus), `action.key` et `action.category` présents ;
-- temps mort (`action.key == "timeout"`) : `player` peut être `null`, `category` doit être `neutral`, `trajectory` et `scoredFor` doivent être `null` ;
+- temps mort (`action.key == "timeout"`) : `category` doit être `neutral`, `player`, `trajectory` et `scoredFor` doivent être `null` (un temps mort avec joueur → `400` `set N: event S: timeout must have player null`) ;
 - malus (`action.key == "malus"`) : `category` doit être `malus` (et réciproquement), `player`, `trajectory` et `scoredFor` doivent être `null`, `malusAmount` ∈ `1` | `2` ;
 - malus : au plus un par équipe et par set, `sequence` strictement inférieure à celle du premier event avec `scoredFor != null` du set (ordre évalué sur `sequence`, pas sur la position dans la liste) ;
 - `malusAmount` non `null` sur un event autre qu'un malus → `400` (champ absent accepté : rétrocompatible) ;
 - `action.category` ∈ `point` | `fault` | `neutral` | `malus`, et `scoredFor` cohérent : `point` → `team`, `fault` → adversaire, `neutral` → `null` ;
 - `poste` hors liste → `400`.
+
+Format des `400` :
+
+- règle métier ci-dessus : `{ "data": null, "message": "set 1: event 3: timeout must have player null", "status": 400 }` ;
+- valeur hors vocabulaire (`team`, `scoredFor`, `wonBy`, `action.category`, `poste` ; casse comprise : `"MINE"` est refusé, un nombre aussi ; les espaces en début et fin sont ignorés, `" mine"` est lu `mine`) ou de mauvais type (`"sequence": "abc"`) : rejetée à la lecture du JSON, message `Invalid value '<valeur>' at <chemin>`, chemin depuis la racine du body (ici `payload.sets[0].events[2].team`). Valeur tronquée à 50 caractères. Si la valeur n'est pas un scalaire, ou si un nombre dépasse la capacité du champ (`"sequence": 99999999999`) : `Invalid value at <chemin>` ;
+- JSON syntaxiquement invalide ou body absent : `Malformed JSON request body`.
+
+Le message ne contient jamais de nom de classe Java ni de trace. Une valeur `null` (champ absent) n'est pas une valeur hors vocabulaire : elle suit les règles ci-dessus (ex. `team` `null` → `team must be 'mine' or 'opp'`). Ces formats valent pour tous les endpoints qui reçoivent un body JSON.
 
 | Code | Cas |
 |---|---|

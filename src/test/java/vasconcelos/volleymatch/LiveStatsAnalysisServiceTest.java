@@ -12,18 +12,22 @@ import vasconcelos.volleymatch.dto.live.LiveActionDto;
 import vasconcelos.volleymatch.dto.live.LiveAttackZoneDto;
 import vasconcelos.volleymatch.dto.live.LiveEventDto;
 import vasconcelos.volleymatch.dto.live.LiveMatchAnalysisResponse;
+import vasconcelos.volleymatch.dto.live.LivePlayerAnalysisDto;
 import vasconcelos.volleymatch.dto.live.LivePlayerDto;
+import vasconcelos.volleymatch.dto.live.LivePlayerSetAnalysisDto;
 import vasconcelos.volleymatch.dto.live.LiveScopeStatsDto;
 import vasconcelos.volleymatch.dto.live.LiveScoreDto;
 import vasconcelos.volleymatch.dto.live.LiveTimeoutDto;
 import vasconcelos.volleymatch.dto.live.LiveTrajectoryDto;
 import vasconcelos.volleymatch.dto.live.TimelineEntryDto;
+import vasconcelos.volleymatch.model.match.ActionCategory;
 import vasconcelos.volleymatch.model.match.Match;
 import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.match.MatchLiveSetEvent;
 import vasconcelos.volleymatch.model.match.MatchResult;
-import vasconcelos.volleymatch.model.user.AppUser;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.model.match.VolleyPosition;
+import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.service.AuthService;
 import vasconcelos.volleymatch.service.LiveStatsAnalysisService;
@@ -59,8 +63,8 @@ class LiveStatsAnalysisServiceTest {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
-    private LiveEventDto event(int seq, String team, String key, String category, String label,
-                               String scoredFor, Long playerId, Integer playerPos,
+    private LiveEventDto event(int seq, Side team, String key, ActionCategory category, String label,
+                               Side scoredFor, Long playerId, Integer playerPos,
                                Integer trajFrom, Integer trajTo) {
         LivePlayerDto player = playerId != null
                 ? new LivePlayerDto(playerId, 7, "Dupont", playerPos, null)
@@ -70,15 +74,15 @@ class LiveStatsAnalysisServiceTest {
         return new LiveEventDto("ev-" + seq, seq, 1000L * seq, team, player, action, traj, scoredFor, null);
     }
 
-    private LiveEventDto mineEventWithPoste(int seq, String key, String category, Long playerId, VolleyPosition poste) {
-        return new LiveEventDto("ev-" + seq, seq, 1000L * seq, "mine",
+    private LiveEventDto mineEventWithPoste(int seq, String key, ActionCategory category, Long playerId, VolleyPosition poste) {
+        return new LiveEventDto("ev-" + seq, seq, 1000L * seq, Side.mine,
                 new LivePlayerDto(playerId, 7, "Dupont", 4, poste),
-                new LiveActionDto(key, key, category), null, "point".equals(category) ? "mine" : null, null);
+                new LiveActionDto(key, key, category), null, category == ActionCategory.point ? Side.mine : null, null);
     }
 
     private MatchLiveSetEvent setEvent(int setNum, List<LiveEventDto> events) {
         return MatchLiveSetEvent.builder()
-                .set(setNum).scoreTeam(4).scoreOpp(2).wonBy("mine").events(events).build();
+                .set(setNum).scoreTeam(4).scoreOpp(2).wonBy(Side.mine).events(events).build();
     }
 
     private MatchLiveSession sessionWith(String matchId, List<MatchLiveSetEvent> sets) {
@@ -96,8 +100,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_countPointActions_when_mineTeamScores() {
         var events = List.of(
-                event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1),
-                event(2, "mine", "ace",       "point", "Ace",     "mine", 5L, 1, null, 5)
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1),
+                event(2, Side.mine, "ace",       ActionCategory.point, "Ace",     Side.mine, 5L, 1, null, 5)
         );
         var stats = service.computeScopeStats(events);
         assertThat(stats.actions().points()).hasSize(2);
@@ -108,8 +112,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_countFaultActions_when_mineTeamFaults() {
         var events = List.of(
-                event(1, "mine", "attack_fault", "fault", "Faute attaque", "opp", 3L, 4, null, null),
-                event(2, "mine", "serve_fault",  "fault", "Faute service", "opp", 5L, 1, null, null)
+                event(1, Side.mine, "attack_fault", ActionCategory.fault, "Faute attaque", Side.opp, 3L, 4, null, null),
+                event(2, Side.mine, "serve_fault",  ActionCategory.fault, "Faute service", Side.opp, 5L, 1, null, null)
         );
         var stats = service.computeScopeStats(events);
         assertThat(stats.actions().faults()).hasSize(2);
@@ -119,7 +123,7 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_countNeutralActions_when_noScoring() {
         var events = List.of(
-                event(1, "mine", "good_recv", "neutral", "Bonne réception", null, 3L, 6, null, null)
+                event(1, Side.mine, "good_recv", ActionCategory.neutral, "Bonne réception", null, 3L, 6, null, null)
         );
         var stats = service.computeScopeStats(events);
         assertThat(stats.actions().neutral()).hasSize(1);
@@ -130,8 +134,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_aggregateSameAction_when_actionAppearsMultipleTimes() {
         var events = List.of(
-                event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1),
-                event(2, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 6)
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1),
+                event(2, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 6)
         );
         var stats = service.computeScopeStats(events);
         assertThat(stats.actions().points()).hasSize(1);
@@ -141,7 +145,7 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_excludeOppTeamActions_from_scope() {
         var events = List.of(
-                event(1, "opp", "attack_pt", "point", "Attaque", "opp", null, 4, 4, 1)
+                event(1, Side.opp, "attack_pt", ActionCategory.point, "Attaque", Side.opp, null, 4, 4, 1)
         );
         var stats = service.computeScopeStats(events);
         assertThat(stats.actions().points()).isEmpty();
@@ -152,9 +156,9 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_countAcesByLandingZone_when_aceEventsExist() {
         var events = List.of(
-                event(1, "mine", "ace", "point", "Ace", "mine", 5L, 1, null, 5),
-                event(2, "mine", "ace", "point", "Ace", "mine", 5L, 1, null, 5),
-                event(3, "mine", "ace", "point", "Ace", "mine", 11L, 1, null, 2)
+                event(1, Side.mine, "ace", ActionCategory.point, "Ace", Side.mine, 5L, 1, null, 5),
+                event(2, Side.mine, "ace", ActionCategory.point, "Ace", Side.mine, 5L, 1, null, 5),
+                event(3, Side.mine, "ace", ActionCategory.point, "Ace", Side.mine, 11L, 1, null, 2)
         );
         var stats = service.computeScopeStats(events);
         assertThat(stats.acesByZone()).hasSize(2);
@@ -167,7 +171,7 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_returnEmptyAcesByZone_when_noAceEvents() {
         var events = List.of(
-                event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1)
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)
         );
         assertThat(service.computeScopeStats(events).acesByZone()).isEmpty();
     }
@@ -177,9 +181,9 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_groupAttacksByPositionAndZone_when_attackEventsExist() {
         var events = List.of(
-                event(1, "mine", "attack_pt",    "point",   "Attaque",      "mine", 3L, 4, 4, 1),
-                event(2, "mine", "attack_pt",    "point",   "Attaque",      "mine", 3L, 4, 4, 1),
-                event(3, "mine", "attack_no_pt", "neutral", "Attaque(spt)", null,   3L, 4, 4, 6)
+                event(1, Side.mine, "attack_pt",    ActionCategory.point,   "Attaque",      Side.mine, 3L, 4, 4, 1),
+                event(2, Side.mine, "attack_pt",    ActionCategory.point,   "Attaque",      Side.mine, 3L, 4, 4, 1),
+                event(3, Side.mine, "attack_no_pt", ActionCategory.neutral, "Attaque(spt)", null,   3L, 4, 4, 6)
         );
         var stats = service.computeScopeStats(events);
         assertThat(stats.attacks()).hasSize(2);
@@ -193,7 +197,7 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_includeAttackFault_in_attacks_with_nullTrajectory() {
         var events = List.of(
-                event(1, "mine", "attack_fault", "fault", "Faute attaque", "opp", 3L, 4, null, null)
+                event(1, Side.mine, "attack_fault", ActionCategory.fault, "Faute attaque", Side.opp, 3L, 4, null, null)
         );
         var stats = service.computeScopeStats(events);
         assertThat(stats.attacks()).hasSize(1);
@@ -207,8 +211,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_buildTimeline_with_runningScore() {
         var events = List.of(
-                event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1),
-                event(2, "opp",  "attack_pt", "point", "Attaque", "opp",  null, 4, 4, 6)
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1),
+                event(2, Side.opp,  "attack_pt", ActionCategory.point, "Attaque", Side.opp,  null, 4, 4, 6)
         );
         var timeline = service.buildTimeline(events);
         assertThat(timeline).hasSize(2);
@@ -221,7 +225,7 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_setNullPlayerId_in_timeline_when_oppScores() {
         var events = List.of(
-                event(1, "opp", "attack_pt", "point", "Attaque", "opp", null, 4, 4, 6)
+                event(1, Side.opp, "attack_pt", ActionCategory.point, "Attaque", Side.opp, null, 4, 4, 6)
         );
         assertThat(service.buildTimeline(events).get(0).playerId()).isNull();
     }
@@ -231,13 +235,13 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_placeTimeouts_after_points_played_with_score_at_call() {
         var events = List.of(
-                LiveSnapshotFixtures.timeout(1, "mine"),
-                event(2, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1),
-                event(3, "opp",  "attack_pt", "point", "Attaque", "opp",  null, 4, 4, 6),
-                event(4, "opp",  "attack_pt", "point", "Attaque", "opp",  null, 4, 4, 6),
-                LiveSnapshotFixtures.timeout(5, "mine"),
-                event(6, "mine", "good_recv", "neutral", "Bonne réception", null, 3L, 4, null, null),
-                LiveSnapshotFixtures.timeout(7, "opp")
+                LiveSnapshotFixtures.timeout(1, Side.mine),
+                event(2, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1),
+                event(3, Side.opp,  "attack_pt", ActionCategory.point, "Attaque", Side.opp,  null, 4, 4, 6),
+                event(4, Side.opp,  "attack_pt", ActionCategory.point, "Attaque", Side.opp,  null, 4, 4, 6),
+                LiveSnapshotFixtures.timeout(5, Side.mine),
+                event(6, Side.mine, "good_recv", ActionCategory.neutral, "Bonne réception", null, 3L, 4, null, null),
+                LiveSnapshotFixtures.timeout(7, Side.opp)
         );
 
         List<LiveTimeoutDto> timeouts = service.buildTimeouts(events);
@@ -250,7 +254,7 @@ class LiveStatsAnalysisServiceTest {
 
     @Test
     void should_returnEmptyTimeouts_when_noTimeoutCalled() {
-        var events = List.of(event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1));
+        var events = List.of(event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1));
         assertThat(service.buildTimeouts(events)).isEmpty();
         assertThat(service.buildTimeouts(List.of())).isEmpty();
     }
@@ -258,18 +262,35 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_keepTimeline_unchanged_when_timeoutsPresent() {
         var events = List.of(
-                event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1),
-                LiveSnapshotFixtures.timeout(2, "opp"),
-                event(3, "opp",  "attack_pt", "point", "Attaque", "opp",  null, 4, 4, 6)
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1),
+                LiveSnapshotFixtures.timeout(2, Side.opp),
+                event(3, Side.opp,  "attack_pt", ActionCategory.point, "Attaque", Side.opp,  null, 4, 4, 6)
         );
         assertThat(service.buildTimeline(events)).hasSize(2);
+    }
+
+    /**
+     * CRIT-006 / PERF-002 (MV-005): rows written before validation may hold an action without category or key; the
+     * analysis reads them (category missing → neutral, like the existing default) instead of failing with a 500.
+     */
+    @Test
+    void should_count_as_neutral_and_not_fail_when_stored_action_has_no_category_or_key() {
+        var events = List.of(
+                event(1, Side.mine, "good_recv", null, "Bonne réception", null, 3L, 6, null, null),
+                event(2, Side.mine, null, ActionCategory.point, "?", Side.mine, 3L, 4, 4, 1));
+
+        var stats = service.computeScopeStats(events);
+
+        assertThat(stats.actions().neutral()).extracting("key").containsExactly("good_recv");
+        assertThat(stats.actions().points()).hasSize(1);
+        assertThat(stats.attacks()).isEmpty();
     }
 
     @Test
     void should_excludeTimeouts_from_actionStats() {
         var events = List.of(
-                event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1),
-                LiveSnapshotFixtures.timeout(2, "mine")
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1),
+                LiveSnapshotFixtures.timeout(2, Side.mine)
         );
         var stats = service.computeScopeStats(events);
         assertThat(stats.actions().neutral()).isEmpty();
@@ -279,8 +300,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_includeTimeouts_per_set_when_analysisRequested() {
         var events = List.of(
-                event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1),
-                LiveSnapshotFixtures.timeout(2, "opp")
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1),
+                LiveSnapshotFixtures.timeout(2, Side.opp)
         );
         var sess = sessionWith("m-to", List.of(setEvent(1, events)));
         when(liveSessionRepository.findByMatch_IdAndMatch_User("m-to", testUser)).thenReturn(Optional.of(sess));
@@ -297,8 +318,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_startTimeline_from_malus_score_without_malus_entry() {
         var events = List.of(
-                LiveSnapshotFixtures.malus(1, "mine", 2),
-                event(2, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1)
+                LiveSnapshotFixtures.malus(1, Side.mine, 2),
+                event(2, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)
         );
 
         List<TimelineEntryDto> timeline = service.buildTimeline(events);
@@ -311,8 +332,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_deductMalus_in_timeline_when_events_are_not_in_sequence_order() {
         var events = List.of(
-                event(2, "opp", "attack_pt", "point", "Attaque", "opp", null, 4, 4, 6),
-                LiveSnapshotFixtures.malus(1, "opp", 1)
+                event(2, Side.opp, "attack_pt", ActionCategory.point, "Attaque", Side.opp, null, 4, 4, 6),
+                LiveSnapshotFixtures.malus(1, Side.opp, 1)
         );
 
         assertThat(service.buildTimeline(events).get(0).oppScore()).isZero();
@@ -321,9 +342,9 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_scoreTimeout_with_malus_and_count_afterPoint_as_points_played() {
         var events = List.of(
-                LiveSnapshotFixtures.malus(1, "mine", 2),
-                event(2, "opp", "attack_pt", "point", "Attaque", "opp", null, 4, 4, 6),
-                LiveSnapshotFixtures.timeout(3, "mine")
+                LiveSnapshotFixtures.malus(1, Side.mine, 2),
+                event(2, Side.opp, "attack_pt", ActionCategory.point, "Attaque", Side.opp, null, 4, 4, 6),
+                LiveSnapshotFixtures.timeout(3, Side.mine)
         );
 
         assertThat(service.buildTimeouts(events)).containsExactly(
@@ -333,8 +354,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_excludeMalus_from_team_and_set_actionStats() {
         var events = List.of(
-                LiveSnapshotFixtures.malus(1, "mine", 2),
-                event(2, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1)
+                LiveSnapshotFixtures.malus(1, Side.mine, 2),
+                event(2, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)
         );
         var sess = sessionWith("m-malus", List.of(setEvent(1, events)));
         when(liveSessionRepository.findByMatch_IdAndMatch_User("m-malus", testUser)).thenReturn(Optional.of(sess));
@@ -349,12 +370,12 @@ class LiveStatsAnalysisServiceTest {
 
     @Test
     void should_excludeMalus_from_player_actionStats_when_malus_carries_a_player() {
-        var malusWithPlayer = new LiveEventDto("ev-1", 1, 1_000L, "mine",
+        var malusWithPlayer = new LiveEventDto("ev-1", 1, 1_000L, Side.mine,
                 new LivePlayerDto(3L, 7, "Dupont", 4, null),
-                new LiveActionDto("malus", "Malus", "malus"), null, null, 2);
+                new LiveActionDto("malus", "Malus", ActionCategory.malus), null, null, 2);
         var events = List.of(
                 malusWithPlayer,
-                event(2, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1)
+                event(2, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)
         );
         var sess = sessionWith("m-malus-player", List.of(setEvent(1, events)));
         when(liveSessionRepository.findByMatch_IdAndMatch_User("m-malus-player", testUser)).thenReturn(Optional.of(sess));
@@ -369,9 +390,9 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_exposeStartScore_with_both_malus_when_set_has_malus() {
         var events = List.of(
-                LiveSnapshotFixtures.malus(1, "mine", 2),
-                LiveSnapshotFixtures.malus(2, "opp", 1),
-                event(3, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1)
+                LiveSnapshotFixtures.malus(1, Side.mine, 2),
+                LiveSnapshotFixtures.malus(2, Side.opp, 1),
+                event(3, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)
         );
         var sess = sessionWith("m-start", List.of(setEvent(1, events)));
         when(liveSessionRepository.findByMatch_IdAndMatch_User("m-start", testUser)).thenReturn(Optional.of(sess));
@@ -384,7 +405,7 @@ class LiveStatsAnalysisServiceTest {
 
     @Test
     void should_exposeZeroStartScore_when_set_has_no_malus_or_no_events() {
-        var withEvents = setEvent(1, List.of(event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1)));
+        var withEvents = setEvent(1, List.of(event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)));
         var noEvents = setEvent(2, null);
         var sess = sessionWith("m-zero", List.of(withEvents, noEvents));
         when(liveSessionRepository.findByMatch_IdAndMatch_User("m-zero", testUser)).thenReturn(Optional.of(sess));
@@ -400,10 +421,10 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_exposeFullTimelineAndTimeouts_when_orderedSetWithMalusTimeoutAndNeutral() {
         var events = List.of(
-                LiveSnapshotFixtures.malus(1, "opp", 1),
+                LiveSnapshotFixtures.malus(1, Side.opp, 1),
                 LiveSnapshotFixtures.attackPoint(2, 3L, 7, "Dupont"),
                 LiveSnapshotFixtures.neutral(3, 4L, 1, "Martin"),
-                LiveSnapshotFixtures.timeout(4, "opp"),
+                LiveSnapshotFixtures.timeout(4, Side.opp),
                 LiveSnapshotFixtures.opponentPoint(5, 12),
                 LiveSnapshotFixtures.opponentFault(6, 9),
                 LiveSnapshotFixtures.myFault(7, 8L, 2, "Leroy")
@@ -454,7 +475,7 @@ class LiveStatsAnalysisServiceTest {
     void should_placeTimeout_by_sequence_when_events_stored_unordered() {
         var events = List.of(
                 LiveSnapshotFixtures.opponentPoint(3, 12),
-                LiveSnapshotFixtures.timeout(2, "opp"),
+                LiveSnapshotFixtures.timeout(2, Side.opp),
                 LiveSnapshotFixtures.attackPoint(1, 3L, 7, "Dupont")
         );
         var sess = sessionWith("m-unordered-to", List.of(setEvent(1, events)));
@@ -467,10 +488,10 @@ class LiveStatsAnalysisServiceTest {
 
     @Test
     void should_replay_null_sequence_events_last_when_legacy_events() {
-        var legacyTimeout = new LiveEventDto("legacy-to", null, 900L, "mine", null,
-                new LiveActionDto("timeout", "Temps mort", "neutral"), null, null, null);
-        var legacyPoint = new LiveEventDto("legacy-pt", null, 901L, "opp", null,
-                new LiveActionDto("attack_pt", "Attaque", "point"), null, "opp", null);
+        var legacyTimeout = new LiveEventDto("legacy-to", null, 900L, Side.mine, null,
+                new LiveActionDto("timeout", "Temps mort", ActionCategory.neutral), null, null, null);
+        var legacyPoint = new LiveEventDto("legacy-pt", null, 901L, Side.opp, null,
+                new LiveActionDto("attack_pt", "Attaque", ActionCategory.point), null, Side.opp, null);
         var events = List.of(
                 legacyTimeout,
                 legacyPoint,
@@ -486,8 +507,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_align_timeline_and_timeouts_when_unvalidated_timeout_carries_scoredFor() {
         // Pre-MV-001 matches were stored without validation: a timeout carrying scoredFor is still not a point.
-        var timeoutWithScoredFor = new LiveEventDto("legacy-to", 2, 1_002L, "mine", null,
-                new LiveActionDto("timeout", "Temps mort", "neutral"), null, "mine", null);
+        var timeoutWithScoredFor = new LiveEventDto("legacy-to", 2, 1_002L, Side.mine, null,
+                new LiveActionDto("timeout", "Temps mort", ActionCategory.neutral), null, Side.mine, null);
         var events = List.of(
                 LiveSnapshotFixtures.attackPoint(1, 3L, 7, "Dupont"),
                 timeoutWithScoredFor,
@@ -527,7 +548,7 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_excludeOpponentPlayers_from_playerList() {
         var se = setEvent(1, List.of(
-                event(1, "opp", "attack_pt", "point", "Attaque", "opp", null, 4, 4, 6)
+                event(1, Side.opp, "attack_pt", ActionCategory.point, "Attaque", Side.opp, null, 4, 4, 6)
         ));
         assertThat(service.computePlayerAnalysis(List.of(se))).isEmpty();
     }
@@ -535,10 +556,10 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_aggregatePlayerScopeStats_across_sets() {
         var se1 = setEvent(1, List.of(
-                event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1)
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)
         ));
         var se2 = setEvent(2, List.of(
-                event(1, "mine", "ace", "point", "Ace", "mine", 3L, 1, null, 5)
+                event(1, Side.mine, "ace", ActionCategory.point, "Ace", Side.mine, 3L, 1, null, 5)
         ));
         var players = service.computePlayerAnalysis(List.of(se1, se2));
         assertThat(players).hasSize(1);
@@ -548,8 +569,8 @@ class LiveStatsAnalysisServiceTest {
 
     @Test
     void should_includePoste_per_set_when_eventsCarryPoste() {
-        var se1 = setEvent(1, List.of(mineEventWithPoste(1, "attack_pt", "point", 3L, VolleyPosition.R4)));
-        var se2 = setEvent(2, List.of(mineEventWithPoste(1, "ace", "point", 3L, VolleyPosition.Passeur)));
+        var se1 = setEvent(1, List.of(mineEventWithPoste(1, "attack_pt", ActionCategory.point, 3L, VolleyPosition.R4)));
+        var se2 = setEvent(2, List.of(mineEventWithPoste(1, "ace", ActionCategory.point, 3L, VolleyPosition.Passeur)));
 
         var players = service.computePlayerAnalysis(List.of(se1, se2));
         assertThat(players).hasSize(1);
@@ -561,11 +582,35 @@ class LiveStatsAnalysisServiceTest {
 
     @Test
     void should_returnNullPoste_when_eventsHaveNoPoste() {
-        var se = setEvent(1, List.of(event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1)));
+        var se = setEvent(1, List.of(event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1)));
 
         var players = service.computePlayerAnalysis(List.of(se));
 
         assertThat(players.get(0).setStats().get(0).poste()).isNull();
+    }
+
+    /**
+     * CA-12 (MV-005): a timeout stored with a player (before the write path rejected it) is a team event: neither
+     * a player of its own (77) nor a set played by player 3 (set 2).
+     */
+    @Test
+    void should_ignore_player_of_timeout_when_computing_player_analysis() {
+        var se1 = setEvent(1, List.of(
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1),
+                timeoutCarrying(2, 77L)));
+        var se2 = setEvent(2, List.of(timeoutCarrying(1, 3L)));
+
+        var players = service.computePlayerAnalysis(List.of(se1, se2));
+
+        assertThat(players).extracting(LivePlayerAnalysisDto::playerId).containsExactly(3L);
+        assertThat(players.get(0).setStats()).extracting(LivePlayerSetAnalysisDto::setNumber).containsExactly(1);
+        assertThat(allActionKeys(players.get(0).matchStats())).containsExactly("attack_pt");
+    }
+
+    private static LiveEventDto timeoutCarrying(int seq, Long playerId) {
+        return new LiveEventDto("ev-to-" + seq, seq, 1000L * seq, Side.mine,
+                new LivePlayerDto(playerId, 9, "Fantome", 2, VolleyPosition.Central),
+                new LiveActionDto("timeout", "Temps mort", ActionCategory.neutral), null, null, null);
     }
 
     // ── getMatchAnalysis ───────────────────────────────────────────────────────
@@ -580,8 +625,8 @@ class LiveStatsAnalysisServiceTest {
     @Test
     void should_returnFullAnalysis_when_matchExists() {
         var events = List.of(
-                event(1, "mine", "attack_pt", "point", "Attaque", "mine", 3L, 4, 4, 1),
-                event(2, "mine", "ace",       "point", "Ace",     "mine", 5L, 1, null, 5)
+                event(1, Side.mine, "attack_pt", ActionCategory.point, "Attaque", Side.mine, 3L, 4, 4, 1),
+                event(2, Side.mine, "ace",       ActionCategory.point, "Ace",     Side.mine, 5L, 1, null, 5)
         );
         var sess = sessionWith("m-01", List.of(setEvent(1, events)));
         when(liveSessionRepository.findByMatch_IdAndMatch_User("m-01", testUser))

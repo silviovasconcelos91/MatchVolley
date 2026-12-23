@@ -10,6 +10,8 @@ import vasconcelos.volleymatch.dto.live.LivePlayerDto;
 import vasconcelos.volleymatch.dto.live.LiveStatsRequest;
 import vasconcelos.volleymatch.dto.live.LiveTrajectoryDto;
 import vasconcelos.volleymatch.exception.BadRequestException;
+import vasconcelos.volleymatch.model.match.ActionCategory;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.service.LiveStatsPayloadValidator;
 
 import java.util.List;
@@ -80,42 +82,24 @@ class LiveStatsPayloadValidatorTest {
     }
 
     @Test
-    void should_reject_when_wonBy_is_unknown() {
-        assertThatThrownBy(() -> validator.validate(snapshot(List.of(set(1, "draw", List.of())))))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("wonBy");
-    }
-
-    @Test
     void should_reject_when_scoredFor_inconsistent_with_category() {
-        LiveEventDto fault = new LiveEventDto("e1", 1, 1L, "mine",
+        LiveEventDto fault = new LiveEventDto("e1", 1, 1L, Side.mine,
                 new LivePlayerDto(3L, 7, "Dupont", 4, null),
-                new LiveActionDto("attack_fault", "Faute", "fault"), null, "mine", null);
+                new LiveActionDto("attack_fault", "Faute", ActionCategory.fault), null, Side.mine, null);
 
         assertThatThrownBy(() -> validator.validate(snapshot(List.of(set(1, null, List.of(fault))))))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("scoredFor");
-    }
-
-    @Test
-    void should_reject_when_category_is_unknown() {
-        LiveEventDto event = new LiveEventDto("e1", 1, 1L, "mine",
-                new LivePlayerDto(3L, 7, "Dupont", 4, null),
-                new LiveActionDto("x", "X", "bonus"), null, null, null);
-
-        assertThatThrownBy(() -> validator.validate(snapshot(List.of(set(1, null, List.of(event))))))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("category");
+                .hasMessage("set 1: event 1: scoredFor inconsistent with action category 'fault'");
     }
 
     @Test
     void should_reject_when_team_or_jersey_missing() {
         LiveEventDto noTeam = new LiveEventDto("e1", 1, 1L, null,
                 new LivePlayerDto(3L, 7, "Dupont", 4, null),
-                new LiveActionDto("attack_pt", "Attaque", "point"), null, null, null);
-        LiveEventDto noJersey = new LiveEventDto("e2", 1, 1L, "mine",
+                new LiveActionDto("attack_pt", "Attaque", ActionCategory.point), null, null, null);
+        LiveEventDto noJersey = new LiveEventDto("e2", 1, 1L, Side.mine,
                 new LivePlayerDto(3L, null, "Dupont", 4, null),
-                new LiveActionDto("attack_pt", "Attaque", "point"), null, "mine", null);
+                new LiveActionDto("attack_pt", "Attaque", ActionCategory.point), null, Side.mine, null);
 
         assertThatThrownBy(() -> validator.validate(snapshot(List.of(set(1, null, List.of(noTeam))))))
                 .isInstanceOf(BadRequestException.class);
@@ -138,16 +122,16 @@ class LiveStatsPayloadValidatorTest {
     void should_accept_when_timeout_has_no_player() {
         LiveStatsRequest payload = snapshot(List.of(set(1, null, List.of(
                 attackPoint(1, 3L, 7, "Dupont"),
-                timeout(2, "opp"),
-                timeout(3, "mine")))));
+                timeout(2, Side.opp),
+                timeout(3, Side.mine)))));
 
         assertThatCode(() -> validator.validate(payload)).doesNotThrowAnyException();
     }
 
     @Test
     void should_reject_when_non_timeout_event_has_no_player() {
-        LiveEventDto noPlayer = new LiveEventDto("e1", 1, 1L, "mine", null,
-                new LiveActionDto("good_recv", "Bonne réception", "neutral"), null, null, null);
+        LiveEventDto noPlayer = new LiveEventDto("e1", 1, 1L, Side.mine, null,
+                new LiveActionDto("good_recv", "Bonne réception", ActionCategory.neutral), null, null, null);
 
         assertThatThrownBy(() -> validator.validate(snapshot(List.of(set(1, null, List.of(noPlayer))))))
                 .isInstanceOf(BadRequestException.class)
@@ -156,8 +140,8 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_reject_when_timeout_category_is_not_neutral() {
-        LiveEventDto pointTimeout = new LiveEventDto("e1", 1, 1L, "mine", null,
-                new LiveActionDto("timeout", "Temps mort", "point"), null, "mine", null);
+        LiveEventDto pointTimeout = new LiveEventDto("e1", 1, 1L, Side.mine, null,
+                new LiveActionDto("timeout", "Temps mort", ActionCategory.point), null, Side.mine, null);
 
         assertThatThrownBy(() -> validator.validate(snapshot(List.of(set(1, null, List.of(pointTimeout))))))
                 .isInstanceOf(BadRequestException.class)
@@ -166,12 +150,24 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_reject_when_timeout_has_trajectory() {
-        LiveEventDto timeoutWithZone = new LiveEventDto("e1", 1, 1L, "mine", null,
-                new LiveActionDto("timeout", "Temps mort", "neutral"), new LiveTrajectoryDto(4, 1), null, null);
+        LiveEventDto timeoutWithZone = new LiveEventDto("e1", 1, 1L, Side.mine, null,
+                new LiveActionDto("timeout", "Temps mort", ActionCategory.neutral), new LiveTrajectoryDto(4, 1), null, null);
 
         assertThatThrownBy(() -> validator.validate(snapshot(List.of(set(1, null, List.of(timeoutWithZone))))))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("trajectory");
+    }
+
+    /** CA-7 (MV-005): a timeout is a team event, a player on it would be counted as that player's action. */
+    @Test
+    void should_reject_when_timeout_has_player() {
+        LiveEventDto timeoutWithPlayer = new LiveEventDto("e1", 4, 1L, Side.mine,
+                new LivePlayerDto(3L, 7, "Dupont", 4, null),
+                new LiveActionDto("timeout", "Temps mort", ActionCategory.neutral), null, null, null);
+
+        assertThatThrownBy(() -> validator.validate(snapshot(List.of(set(2, null, List.of(timeoutWithPlayer))))))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("set 2: event 4: timeout must have player null");
     }
 
     // ── malus ─────────────────────────────────────────────────────────────────
@@ -187,21 +183,21 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_accept_when_malus_is_first_event_of_set() {
-        LiveStatsRequest payload = oneSet(malus(1, "mine", 2), attackPoint(2, 3L, 7, "Dupont"));
+        LiveStatsRequest payload = oneSet(malus(1, Side.mine, 2), attackPoint(2, 3L, 7, "Dupont"));
 
         assertThatCode(() -> validator.validate(payload)).doesNotThrowAnyException();
     }
 
     @Test
     void should_accept_when_malus_amount_is_one() {
-        assertThatCode(() -> validator.validate(oneSet(malus(1, "opp", 1)))).doesNotThrowAnyException();
+        assertThatCode(() -> validator.validate(oneSet(malus(1, Side.opp, 1)))).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
     @NullSource
     @ValueSource(ints = {0, 3, -1})
     void should_reject_when_malus_amount_is_not_one_or_two(Integer amount) {
-        assertThatThrownBy(() -> validator.validate(oneSet(malus(1, "mine", amount))))
+        assertThatThrownBy(() -> validator.validate(oneSet(malus(1, Side.mine, amount))))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("malusAmount");
     }
@@ -213,7 +209,7 @@ class LiveStatsPayloadValidatorTest {
                 myFault(1, 3L, 7, "Dupont"),
                 opponentFault(1, 9),
                 neutral(1, 4L, 1, "Martin"),
-                timeout(1, "mine"));
+                timeout(1, Side.mine));
 
         for (LiveEventDto event : nonMalus) {
             assertThatThrownBy(() -> validator.validate(oneSet(withMalusAmount(event, 1))))
@@ -225,9 +221,9 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_reject_when_malus_category_used_with_other_key() {
-        LiveEventDto event = new LiveEventDto("e1", 1, 1L, "mine",
+        LiveEventDto event = new LiveEventDto("e1", 1, 1L, Side.mine,
                 new LivePlayerDto(3L, 7, "Dupont", 4, null),
-                new LiveActionDto("attack_pt", "Attaque", "malus"), null, null, null);
+                new LiveActionDto("attack_pt", "Attaque", ActionCategory.malus), null, null, null);
 
         assertThatThrownBy(() -> validator.validate(oneSet(event)))
                 .isInstanceOf(BadRequestException.class)
@@ -236,8 +232,8 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_reject_when_malus_key_used_with_other_category() {
-        LiveEventDto event = new LiveEventDto("e1", 1, 1L, "mine", null,
-                new LiveActionDto("malus", "Malus", "neutral"), null, null, 2);
+        LiveEventDto event = new LiveEventDto("e1", 1, 1L, Side.mine, null,
+                new LiveActionDto("malus", "Malus", ActionCategory.neutral), null, null, 2);
 
         assertThatThrownBy(() -> validator.validate(oneSet(event)))
                 .isInstanceOf(BadRequestException.class)
@@ -246,13 +242,13 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_reject_when_malus_has_player_trajectory_or_scoredFor() {
-        LiveEventDto base = malus(1, "mine", 2);
-        LiveEventDto withPlayer = new LiveEventDto(base.id(), 1, base.ts(), "mine",
+        LiveEventDto base = malus(1, Side.mine, 2);
+        LiveEventDto withPlayer = new LiveEventDto(base.id(), 1, base.ts(), Side.mine,
                 new LivePlayerDto(3L, 7, "Dupont", 4, null), base.action(), null, null, 2);
-        LiveEventDto withTrajectory = new LiveEventDto(base.id(), 1, base.ts(), "mine",
+        LiveEventDto withTrajectory = new LiveEventDto(base.id(), 1, base.ts(), Side.mine,
                 null, base.action(), new LiveTrajectoryDto(4, 1), null, 2);
-        LiveEventDto withScoredFor = new LiveEventDto(base.id(), 1, base.ts(), "mine",
-                null, base.action(), null, "opp", 2);
+        LiveEventDto withScoredFor = new LiveEventDto(base.id(), 1, base.ts(), Side.mine,
+                null, base.action(), null, Side.opp, 2);
 
         assertThatThrownBy(() -> validator.validate(oneSet(withPlayer)))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("player");
@@ -264,7 +260,7 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_reject_when_malus_sequence_is_after_a_scoring_event() {
-        LiveStatsRequest payload = oneSet(opponentPoint(1, 12), malus(2, "mine", 2));
+        LiveStatsRequest payload = oneSet(opponentPoint(1, 12), malus(2, Side.mine, 2));
 
         assertThatThrownBy(() -> validator.validate(payload))
                 .isInstanceOf(BadRequestException.class)
@@ -273,7 +269,7 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_reject_when_malus_is_listed_first_but_sequence_is_after_a_point() {
-        LiveStatsRequest payload = oneSet(malus(5, "mine", 2), opponentPoint(1, 12));
+        LiveStatsRequest payload = oneSet(malus(5, Side.mine, 2), opponentPoint(1, 12));
 
         assertThatThrownBy(() -> validator.validate(payload))
                 .isInstanceOf(BadRequestException.class)
@@ -282,7 +278,7 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_reject_when_malus_sequence_equals_first_point_sequence() {
-        LiveStatsRequest payload = oneSet(opponentPoint(2, 12), malus(2, "mine", 2));
+        LiveStatsRequest payload = oneSet(opponentPoint(2, 12), malus(2, Side.mine, 2));
 
         assertThatThrownBy(() -> validator.validate(payload))
                 .isInstanceOf(BadRequestException.class)
@@ -291,14 +287,14 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_accept_when_malus_has_max_sequence_in_set_without_point() {
-        LiveStatsRequest payload = oneSet(timeout(1, "opp"), malus(Integer.MAX_VALUE, "mine", 2));
+        LiveStatsRequest payload = oneSet(timeout(1, Side.opp), malus(Integer.MAX_VALUE, Side.mine, 2));
 
         assertThatCode(() -> validator.validate(payload)).doesNotThrowAnyException();
     }
 
     @Test
     void should_accept_when_malus_is_listed_after_a_point_but_sequence_is_before() {
-        LiveStatsRequest payload = oneSet(opponentPoint(2, 12), malus(1, "mine", 2));
+        LiveStatsRequest payload = oneSet(opponentPoint(2, 12), malus(1, Side.mine, 2));
 
         assertThatCode(() -> validator.validate(payload)).doesNotThrowAnyException();
     }
@@ -306,9 +302,9 @@ class LiveStatsPayloadValidatorTest {
     @Test
     void should_accept_when_malus_is_preceded_only_by_timeout_or_neutral_action() {
         LiveStatsRequest payload = oneSet(
-                timeout(1, "opp"),
+                timeout(1, Side.opp),
                 neutral(2, 4L, 1, "Martin"),
-                malus(3, "mine", 2),
+                malus(3, Side.mine, 2),
                 attackPoint(4, 3L, 7, "Dupont"));
 
         assertThatCode(() -> validator.validate(payload)).doesNotThrowAnyException();
@@ -316,7 +312,7 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_reject_when_same_team_has_two_malus_in_a_set() {
-        LiveStatsRequest payload = oneSet(malus(1, "mine", 1), malus(2, "mine", 1));
+        LiveStatsRequest payload = oneSet(malus(1, Side.mine, 1), malus(2, Side.mine, 1));
 
         assertThatThrownBy(() -> validator.validate(payload))
                 .isInstanceOf(BadRequestException.class)
@@ -325,7 +321,7 @@ class LiveStatsPayloadValidatorTest {
 
     @Test
     void should_accept_when_each_team_has_one_malus_in_a_set() {
-        LiveStatsRequest payload = oneSet(malus(1, "mine", 2), malus(2, "opp", 1), opponentPoint(3, 12));
+        LiveStatsRequest payload = oneSet(malus(1, Side.mine, 2), malus(2, Side.opp, 1), opponentPoint(3, 12));
 
         assertThatCode(() -> validator.validate(payload)).doesNotThrowAnyException();
     }
@@ -333,15 +329,15 @@ class LiveStatsPayloadValidatorTest {
     @Test
     void should_accept_when_same_team_has_malus_in_two_different_sets() {
         LiveStatsRequest payload = snapshot(List.of(
-                set(1, "mine", List.of(malus(1, "mine", 2), attackPoint(2, 3L, 7, "Dupont"))),
-                set(2, null, List.of(malus(1, "mine", 1)))));
+                set(1, Side.mine, List.of(malus(1, Side.mine, 2), attackPoint(2, 3L, 7, "Dupont"))),
+                set(2, null, List.of(malus(1, Side.mine, 1)))));
 
         assertThatCode(() -> validator.validate(payload)).doesNotThrowAnyException();
     }
 
     @Test
     void should_accept_when_malus_of_two_points_in_deciding_set() {
-        LiveStatsRequest payload = snapshot(List.of(set(5, null, List.of(malus(1, "mine", 2)))));
+        LiveStatsRequest payload = snapshot(List.of(set(5, null, List.of(malus(1, Side.mine, 2)))));
 
         assertThatCode(() -> validator.validate(payload)).doesNotThrowAnyException();
     }
@@ -350,7 +346,7 @@ class LiveStatsPayloadValidatorTest {
     void should_accept_when_no_event_carries_malus_amount() {
         LiveStatsRequest legacy = snapshot(List.of(set(1, null, List.of(
                 attackPoint(1, 3L, 7, "Dupont"),
-                timeout(2, "opp"),
+                timeout(2, Side.opp),
                 opponentPoint(3, 12)))));
 
         assertThatCode(() -> validator.validate(legacy)).doesNotThrowAnyException();

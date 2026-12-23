@@ -12,6 +12,8 @@ import vasconcelos.volleymatch.dto.livesession.ScoreDto;
 import vasconcelos.volleymatch.mapper.LiveSessionMapper;
 import vasconcelos.volleymatch.model.live.LiveSessionHeader;
 import vasconcelos.volleymatch.model.live.LiveSessionStatus;
+import vasconcelos.volleymatch.model.match.ActionCategory;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.repository.LiveSessionRepository;
 import vasconcelos.volleymatch.service.LivePublicViewService;
 
@@ -73,11 +75,11 @@ class LivePublicViewServiceTest {
     @Test
     void should_count_timeouts_per_team_in_current_set_only() {
         LiveStatsRequest snap = snapshot(List.of(
-                set(1, "mine", List.of(timeout(1, "mine"), attackPoint(2, 3L, 7, "Dupont"))),
+                set(1, Side.mine, List.of(timeout(1, Side.mine), attackPoint(2, 3L, 7, "Dupont"))),
                 set(2, null, List.of(
-                        timeout(1, "opp"),
+                        timeout(1, Side.opp),
                         attackPoint(2, 3L, 7, "Dupont"),
-                        timeout(3, "opp"),
+                        timeout(3, Side.opp),
                         opponentPoint(4, 12)))));
 
         LiveMatchState state = compute(snap, true);
@@ -90,7 +92,7 @@ class LivePublicViewServiceTest {
     void should_set_active_timeout_when_last_event_of_current_set_is_timeout() {
         LiveStatsRequest snap = snapshot(List.of(set(1, null, List.of(
                 attackPoint(1, 3L, 7, "Dupont"),
-                timeout(2, "mine")))));
+                timeout(2, Side.mine)))));
 
         LiveMatchState state = compute(snap, true);
 
@@ -101,7 +103,7 @@ class LivePublicViewServiceTest {
     @Test
     void should_clear_active_timeout_when_any_event_follows_timeout() {
         LiveStatsRequest snap = snapshot(List.of(set(1, null, List.of(
-                timeout(1, "opp"),
+                timeout(1, Side.opp),
                 neutral(2, 4L, 1, "Martin")))));
 
         assertThat(compute(snap, true).currentSet().activeTimeout()).isNull();
@@ -111,8 +113,8 @@ class LivePublicViewServiceTest {
     void should_ignore_timeouts_in_score_points_and_top_scorers() {
         LiveStatsRequest snap = snapshot(List.of(set(1, null, List.of(
                 attackPoint(1, 3L, 7, "Dupont"),
-                timeout(2, "mine"),
-                timeout(3, "opp")))));
+                timeout(2, Side.mine),
+                timeout(3, Side.opp)))));
 
         LiveMatchState state = compute(snap, true);
 
@@ -127,7 +129,7 @@ class LivePublicViewServiceTest {
     @Test
     void should_deduct_malus_from_set_score_when_malus_then_points() {
         List<LiveEventDto> events = new ArrayList<>();
-        events.add(malus(1, "mine", 2));
+        events.add(malus(1, Side.mine, 2));
         int seq = 2;
         for (int i = 0; i < 27; i++) {
             events.add(attackPoint(seq++, 3L, 7, "Dupont"));
@@ -144,7 +146,7 @@ class LivePublicViewServiceTest {
 
     @Test
     void should_start_trajectory_at_negative_score_when_malus_alone() {
-        LiveMatchState state = compute(snapshot(List.of(set(1, null, List.of(malus(1, "mine", 2))))), true);
+        LiveMatchState state = compute(snapshot(List.of(set(1, null, List.of(malus(1, Side.mine, 2))))), true);
 
         assertThat(state.currentSet().score()).isEqualTo(new ScoreDto(-2, 0));
         assertThat(state.currentSet().trajectory()).containsExactly(new ScoreDto(-2, 0));
@@ -154,7 +156,7 @@ class LivePublicViewServiceTest {
     @Test
     void should_ignore_malus_in_serving_and_last_points_when_point_follows() {
         LiveMatchState state = compute(snapshot(List.of(set(1, null, List.of(
-                malus(1, "mine", 2),
+                malus(1, Side.mine, 2),
                 opponentPoint(2, 12))))), true);
 
         assertThat(state.currentSet().trajectory()).containsExactly(new ScoreDto(-2, 0), new ScoreDto(-2, 1));
@@ -167,8 +169,8 @@ class LivePublicViewServiceTest {
     void should_start_trajectory_with_both_malus_when_events_are_unordered() {
         LiveMatchState state = compute(snapshot(List.of(set(1, null, List.of(
                 attackPoint(3, 3L, 7, "Dupont"),
-                malus(2, "opp", 1),
-                malus(1, "mine", 2))))), true);
+                malus(2, Side.opp, 1),
+                malus(1, Side.mine, 2))))), true);
 
         assertThat(state.currentSet().trajectory()).containsExactly(new ScoreDto(-2, -1), new ScoreDto(-1, -1));
     }
@@ -176,7 +178,7 @@ class LivePublicViewServiceTest {
     @Test
     void should_exclude_malus_from_last_points_top_scorers_and_timeouts() {
         LiveMatchState state = compute(snapshot(List.of(set(1, null, List.of(
-                malus(1, "mine", 1),
+                malus(1, Side.mine, 1),
                 attackPoint(2, 3L, 7, "Dupont"))))), true);
 
         assertThat(state.lastPoints()).extracting(PublicPointDto::sequence).containsExactly(2);
@@ -188,8 +190,8 @@ class LivePublicViewServiceTest {
     @Test
     void should_keep_active_timeout_when_malus_follows_timeout() {
         LiveMatchState state = compute(snapshot(List.of(set(1, null, List.of(
-                timeout(1, "opp"),
-                malus(2, "mine", 2))))), true);
+                timeout(1, Side.opp),
+                malus(2, Side.mine, 2))))), true);
 
         assertThat(state.currentSet().activeTimeout()).isEqualTo("opp");
         assertThat(state.currentSet().timeouts()).isEqualTo(new ScoreDto(0, 1));
@@ -198,7 +200,7 @@ class LivePublicViewServiceTest {
     @Test
     void should_restore_score_when_next_snapshot_drops_the_malus() {
         LiveMatchState withMalus = compute(snapshot(List.of(set(1, null, List.of(
-                malus(1, "mine", 2),
+                malus(1, Side.mine, 2),
                 attackPoint(2, 3L, 7, "Dupont"))))), true);
         LiveMatchState undone = compute(snapshot(List.of(set(1, null, List.of(
                 attackPoint(2, 3L, 7, "Dupont"))))), true);
@@ -236,12 +238,12 @@ class LivePublicViewServiceTest {
 
     @Test
     void should_replay_null_sequence_events_last_in_stored_order_when_legacy_payload() {
-        LiveEventDto legacyOpp = new LiveEventDto("legacy-opp", null, 1_000L, "opp",
-                null, new LiveActionDto("attack_pt", "Attaque", "point"),
-                null, "opp", null);
-        LiveEventDto legacyMine = new LiveEventDto("legacy-mine", null, 1_001L, "mine",
-                null, new LiveActionDto("attack_pt", "Attaque", "point"),
-                null, "mine", null);
+        LiveEventDto legacyOpp = new LiveEventDto("legacy-opp", null, 1_000L, Side.opp,
+                null, new LiveActionDto("attack_pt", "Attaque", ActionCategory.point),
+                null, Side.opp, null);
+        LiveEventDto legacyMine = new LiveEventDto("legacy-mine", null, 1_001L, Side.mine,
+                null, new LiveActionDto("attack_pt", "Attaque", ActionCategory.point),
+                null, Side.mine, null);
         LiveStatsRequest snap = snapshot(List.of(set(1, null, List.of(
                 legacyOpp,
                 attackPoint(2, 3L, 7, "Dupont"),
@@ -274,7 +276,7 @@ class LivePublicViewServiceTest {
     @Test
     void should_report_last_points_and_active_timeout_in_sequence_order_when_payload_is_unordered() {
         LiveStatsRequest snap = snapshot(List.of(set(1, null, List.of(
-                timeout(4, "opp"),
+                timeout(4, Side.opp),
                 opponentPoint(3, 12),
                 attackPoint(1, 3L, 7, "Dupont"),
                 opponentFault(2, 9)))));
@@ -314,8 +316,8 @@ class LivePublicViewServiceTest {
     void should_use_highest_set_number_as_current_set_and_count_sets_won() {
         LiveStatsRequest snap = snapshot(List.of(
                 set(3, null, List.of(attackPoint(1, 3L, 7, "Dupont"))),
-                set(1, "mine", List.of(attackPoint(1, 3L, 7, "Dupont"))),
-                set(2, "opp", List.of(opponentPoint(1, 12)))));
+                set(1, Side.mine, List.of(attackPoint(1, 3L, 7, "Dupont"))),
+                set(2, Side.opp, List.of(opponentPoint(1, 12)))));
 
         LiveMatchState state = compute(snap, true);
 
@@ -328,7 +330,7 @@ class LivePublicViewServiceTest {
     @Test
     void should_return_last_five_points_most_recent_first_across_sets() {
         LiveStatsRequest snap = snapshot(List.of(
-                set(1, "mine", List.of(
+                set(1, Side.mine, List.of(
                         attackPoint(1, 3L, 7, "Dupont"),
                         attackPoint(2, 3L, 7, "Dupont"),
                         opponentPoint(3, 12))),

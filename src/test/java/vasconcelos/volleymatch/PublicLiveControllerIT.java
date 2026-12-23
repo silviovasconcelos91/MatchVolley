@@ -17,6 +17,7 @@ import vasconcelos.volleymatch.dto.livesession.ScoreDto;
 import vasconcelos.volleymatch.dto.livesession.UpdateLiveSessionRequest;
 import vasconcelos.volleymatch.model.live.LiveSession;
 import vasconcelos.volleymatch.model.live.LiveSessionStatus;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.repository.LiveSessionRepository;
 
 import java.time.Instant;
@@ -64,13 +65,13 @@ class PublicLiveControllerIT extends LiveSessionITSupport {
         LiveSessionDto session = createSession(createTeam("Timeouts", authToken), false);
         putSnapshot(session, 1, snapshot(List.of(set(1, null, List.of(
                 attackPoint(1, 3L, 7, "Dupont"),
-                timeout(2, "mine"))))), authToken);
+                timeout(2, Side.mine))))), authToken);
 
         PublicLiveViewDto during = getPublic(session.code(), anonymous()).getBody().data();
 
         putSnapshot(session, 2, snapshot(List.of(set(1, null, List.of(
                 attackPoint(1, 3L, 7, "Dupont"),
-                timeout(2, "mine"),
+                timeout(2, Side.mine),
                 opponentPoint(3, 12))))), authToken);
 
         PublicLiveViewDto after = getPublic(session.code(), anonymous()).getBody().data();
@@ -84,7 +85,7 @@ class PublicLiveControllerIT extends LiveSessionITSupport {
 
     private static List<LiveEventDto> malusThenPoints(int mine, int opp) {
         List<LiveEventDto> events = new ArrayList<>();
-        events.add(malus(1, "mine", 2));
+        events.add(malus(1, Side.mine, 2));
         int seq = 2;
         for (int i = 0; i < mine; i++) {
             events.add(attackPoint(seq++, 3L, 7, "Dupont"));

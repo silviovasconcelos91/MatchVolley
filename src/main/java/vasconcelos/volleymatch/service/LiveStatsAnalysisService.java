@@ -17,8 +17,11 @@ import vasconcelos.volleymatch.dto.live.LiveScoreDto;
 import vasconcelos.volleymatch.dto.live.LiveSetAnalysisDto;
 import vasconcelos.volleymatch.dto.live.LiveTimeoutDto;
 import vasconcelos.volleymatch.dto.live.TimelineEntryDto;
+import vasconcelos.volleymatch.model.match.ActionCategory;
+import vasconcelos.volleymatch.model.match.LiveActionKeys;
 import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.match.MatchLiveSetEvent;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 
 import java.time.Instant;
@@ -27,17 +30,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Set;
 
-import static vasconcelos.volleymatch.service.LiveEventRules.MINE;
-import static vasconcelos.volleymatch.service.LiveEventRules.OPP;
+import static vasconcelos.volleymatch.service.LiveEventRules.isMyPlayerAction;
+import static vasconcelos.volleymatch.service.LiveEventRules.nameOf;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class LiveStatsAnalysisService {
-
-    private static final Set<String> ATTACK_KEYS = Set.of("attack_pt", "attack_no_pt", "attack_fault");
 
     private final MatchLiveSessionRepository liveSessionRepository;
     private final AuthService authService;
@@ -58,7 +58,7 @@ public class LiveStatsAnalysisService {
                     // One replay (one sort) per set feeds timeline, timeouts and start score.
                     LiveSetReplay replay = LiveSetReplay.of(events);
                     return new LiveSetAnalysisDto(
-                            se.getSet(), se.getScoreTeam(), se.getScoreOpp(), se.getWonBy(),
+                            se.getSet(), se.getScoreTeam(), se.getScoreOpp(), nameOf(se.getWonBy()),
                             computeScopeStats(events),
                             timelineOf(replay),
                             timeoutsOf(replay),
@@ -77,7 +77,7 @@ public class LiveStatsAnalysisService {
 
     public LiveScopeStatsDto computeScopeStats(List<LiveEventDto> events) {
         List<LiveEventDto> mine = events.stream()
-                .filter(e -> MINE.equals(e.team())
+                .filter(e -> e.team() == Side.mine
                         && !LiveEventRules.isTimeout(e)
                         && !LiveEventRules.isMalus(e))
                 .toList();
@@ -92,14 +92,17 @@ public class LiveStatsAnalysisService {
         // First pass: count occurrences of each key and track label + category per key
         Map<String, Integer> countByKey = new LinkedHashMap<>();
         Map<String, String> labelByKey = new LinkedHashMap<>();
-        Map<String, String> categoryByKey = new LinkedHashMap<>();
+        Map<String, ActionCategory> categoryByKey = new LinkedHashMap<>();
 
         for (LiveEventDto e : mineEvents) {
             if (e.action() == null) continue;
             String key = e.action().key();
             countByKey.merge(key, 1, Integer::sum);
             labelByKey.putIfAbsent(key, e.action().label());
-            categoryByKey.putIfAbsent(key, e.action().category());
+            if (e.action().category() != null) {
+                // A category missing on a legacy row falls back to the neutral default below (no null in the map).
+                categoryByKey.putIfAbsent(key, e.action().category());
+            }
         }
 
         List<LiveActionCountDto> points  = new ArrayList<>();
@@ -108,11 +111,11 @@ public class LiveStatsAnalysisService {
 
         for (Map.Entry<String, Integer> entry : countByKey.entrySet()) {
             String key = entry.getKey();
-            String category = categoryByKey.getOrDefault(key, "neutral");
+            ActionCategory category = categoryByKey.getOrDefault(key, ActionCategory.neutral);
             LiveActionCountDto dto = new LiveActionCountDto(key, labelByKey.get(key), entry.getValue());
             switch (category) {
-                case "point" -> points.add(dto);
-                case "fault" -> faults.add(dto);
+                case point -> points.add(dto);
+                case fault -> faults.add(dto);
                 default      -> neutral.add(dto);
             }
         }
@@ -122,7 +125,7 @@ public class LiveStatsAnalysisService {
     public List<LiveAceZoneDto> computeAcesByZone(List<LiveEventDto> mineEvents) {
         Map<Integer, Integer> countByZone = new LinkedHashMap<>();
         for (LiveEventDto e : mineEvents) {
-            if (e.action() == null || !"ace".equals(e.action().key())) continue;
+            if (e.action() == null || !LiveActionKeys.ACE.equals(e.action().key())) continue;
             if (e.trajectory() == null || e.trajectory().to() == null) continue;
             countByZone.merge(e.trajectory().to(), 1, Integer::sum);
         }
@@ -137,7 +140,8 @@ public class LiveStatsAnalysisService {
         Map<AttackKey, Integer> counts = new LinkedHashMap<>();
 
         for (LiveEventDto e : mineEvents) {
-            if (e.action() == null || !ATTACK_KEYS.contains(e.action().key())) continue;
+            if (e.action() == null || e.action().key() == null
+                    || !LiveActionKeys.ATTACKS.contains(e.action().key())) continue;
             Integer playerPos = e.player() != null ? e.player().position() : null;
             Integer from = e.trajectory() != null ? e.trajectory().from() : null;
             Integer to   = e.trajectory() != null ? e.trajectory().to()   : null;
@@ -178,7 +182,7 @@ public class LiveStatsAnalysisService {
         List<TimelineEntryDto> timeline = new ArrayList<>(replay.points().size());
         for (LiveSetReplay.Point point : replay.points()) {
             LiveEventDto e = point.event();
-            Long playerId = (MINE.equals(e.team()) && e.player() != null) ? e.player().id() : null;
+            Long playerId = (e.team() == Side.mine && e.player() != null) ? e.player().id() : null;
             String action = e.action() != null ? e.action().key() : null;
             timeline.add(new TimelineEntryDto(point.mine(), point.opp(), playerId, action, instantOf(e)));
         }
@@ -189,7 +193,7 @@ public class LiveStatsAnalysisService {
         List<LiveTimeoutDto> timeouts = new ArrayList<>(replay.timeouts().size());
         for (LiveSetReplay.Timeout timeout : replay.timeouts()) {
             LiveEventDto e = timeout.event();
-            timeouts.add(new LiveTimeoutDto(e.team(), timeout.afterPoint(), timeout.mine(), timeout.opp(),
+            timeouts.add(new LiveTimeoutDto(nameOf(e.team()), timeout.afterPoint(), timeout.mine(), timeout.opp(),
                     instantOf(e)));
         }
         return timeouts;
@@ -206,7 +210,7 @@ public class LiveStatsAnalysisService {
         for (MatchLiveSetEvent se : sets) {
             if (se.getEvents() == null) continue;
             for (LiveEventDto e : se.getEvents()) {
-                if (MINE.equals(e.team()) && e.player() != null && e.player().id() != null) {
+                if (isMyPlayerAction(e)) {
                     playerMap.putIfAbsent(e.player().id(), e.player());
                 }
             }
@@ -222,9 +226,7 @@ public class LiveStatsAnalysisService {
             for (MatchLiveSetEvent se : sets) {
                 if (se.getEvents() == null) continue;
                 List<LiveEventDto> playerSetEvents = se.getEvents().stream()
-                        .filter(e -> MINE.equals(e.team())
-                                && e.player() != null
-                                && playerId.equals(e.player().id()))
+                        .filter(e -> isMyPlayerAction(e) && playerId.equals(e.player().id()))
                         .toList();
                 allPlayerEvents.addAll(playerSetEvents);
                 if (!playerSetEvents.isEmpty()) {

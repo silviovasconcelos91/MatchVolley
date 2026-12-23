@@ -10,22 +10,23 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import vasconcelos.volleymatch.dto.live.LiveSetDto;
-import vasconcelos.volleymatch.exception.BadRequestException;
-import vasconcelos.volleymatch.dto.live.LiveStatsSavedResponse;
 import vasconcelos.volleymatch.dto.live.LiveStatsRequest;
 import vasconcelos.volleymatch.dto.live.LiveStatsResponse;
+import vasconcelos.volleymatch.dto.live.LiveStatsSavedResponse;
 import vasconcelos.volleymatch.dto.live.SetsWonDto;
+import vasconcelos.volleymatch.exception.BadRequestException;
 import vasconcelos.volleymatch.mapper.LiveStatsMapper;
 import vasconcelos.volleymatch.model.match.Match;
 import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.match.MatchResult;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
 import vasconcelos.volleymatch.repository.MatchRepository;
 import vasconcelos.volleymatch.service.AuthService;
-import vasconcelos.volleymatch.service.LiveStatsService;
 import vasconcelos.volleymatch.service.LiveSessionService;
 import vasconcelos.volleymatch.service.LiveStatsPayloadValidator;
+import vasconcelos.volleymatch.service.LiveStatsService;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -101,7 +102,7 @@ class LiveStatsServiceTest {
         LiveStatsRequest base = buildRequest("match-invalid", 0, 0);
         LiveStatsRequest request = new LiveStatsRequest(base.matchId(), base.teamId(), base.teamName(), base.title(),
                 base.venue(), base.recordedAt(), base.setsWon(),
-                List.of(LiveSnapshotFixtures.set(1, null, List.of(LiveSnapshotFixtures.malus(1, "mine", 3)))));
+                List.of(LiveSnapshotFixtures.set(1, null, List.of(LiveSnapshotFixtures.malus(1, Side.mine, 3)))));
 
         assertThatThrownBy(() -> liveStatsService.saveLiveStats(request))
                 .isInstanceOf(BadRequestException.class)

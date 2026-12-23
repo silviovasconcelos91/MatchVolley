@@ -17,6 +17,8 @@ import vasconcelos.volleymatch.dto.livesession.ScoreDto;
 import vasconcelos.volleymatch.mapper.LiveSessionMapper;
 import vasconcelos.volleymatch.model.live.LiveSession;
 import vasconcelos.volleymatch.model.live.LiveSessionHeader;
+import vasconcelos.volleymatch.model.match.ActionCategory;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.repository.LiveSessionRepository;
 
 import java.time.Clock;
@@ -27,8 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static vasconcelos.volleymatch.service.LiveEventRules.MINE;
-import static vasconcelos.volleymatch.service.LiveEventRules.OPP;
+import static vasconcelos.volleymatch.service.LiveEventRules.nameOf;
 
 /**
  * Builds the public (unauthenticated) live view from the stored snapshot. All score
@@ -41,7 +42,6 @@ public class LivePublicViewService {
 
     static final int LAST_POINTS_LIMIT = 5;
     static final int TOP_SCORERS_LIMIT = 3;
-    private static final String POINT = "point";
 
     private final LiveSessionRepository liveSessionRepository;
     private final LiveSessionMapper liveSessionMapper;
@@ -129,14 +129,14 @@ public class LivePublicViewService {
             }
 
             ScoreDto score = new ScoreDto(replay.mine(), replay.opp());
-            sets.add(new PublicSetDto(set.setNumber(), score, set.wonBy()));
-            if (MINE.equals(set.wonBy())) {
+            sets.add(new PublicSetDto(set.setNumber(), score, nameOf(set.wonBy())));
+            if (set.wonBy() == Side.mine) {
                 setsWonMine++;
-            } else if (OPP.equals(set.wonBy())) {
+            } else if (set.wonBy() == Side.opp) {
                 setsWonOpp++;
             }
-            currentSet = new PublicCurrentSetDto(set.setNumber(), score, replay.lastScorer(), trajectory,
-                    timeoutCounts(replay), replay.activeTimeout());
+            currentSet = new PublicCurrentSetDto(set.setNumber(), score, nameOf(replay.lastScorer()), trajectory,
+                    timeoutCounts(replay), nameOf(replay.activeTimeout()));
         }
 
         return new LiveMatchState(
@@ -152,9 +152,9 @@ public class LivePublicViewService {
         int mine = 0;
         int opp = 0;
         for (LiveSetReplay.Timeout timeout : replay.timeouts()) {
-            if (MINE.equals(timeout.event().team())) {
+            if (timeout.event().team() == Side.mine) {
                 mine++;
-            } else if (OPP.equals(timeout.event().team())) {
+            } else if (timeout.event().team() == Side.opp) {
                 opp++;
             }
         }
@@ -164,13 +164,13 @@ public class LivePublicViewService {
     private PublicPointDto toPoint(int setNumber, LiveEventDto event, ScoreDto scoreAfter, boolean showPlayerNames) {
         PublicPlayerDto player = event.player() == null
                 ? null
-                : liveSessionMapper.toPublicPlayer(event.player(), showPlayerNames && MINE.equals(event.team()));
+                : liveSessionMapper.toPublicPlayer(event.player(), showPlayerNames && event.team() == Side.mine);
         return new PublicPointDto(
                 event.sequence(),
                 setNumber,
-                event.scoredFor(),
+                nameOf(event.scoredFor()),
                 scoreAfter,
-                event.team(),
+                nameOf(event.team()),
                 player,
                 event.action() == null ? null : liveSessionMapper.toPublicAction(event.action())
         );
@@ -189,7 +189,8 @@ public class LivePublicViewService {
         Map<Integer, String> nameByJersey = new LinkedHashMap<>();
         for (LiveSetReplay replay : replays) {
             for (LiveEventDto event : replay.events()) {
-                if (!MINE.equals(event.team()) || event.action() == null || !POINT.equals(event.action().category())
+                if (event.team() != Side.mine || event.action() == null
+                        || event.action().category() != ActionCategory.point
                         || event.player() == null || event.player().jersey() == null) {
                     continue;
                 }

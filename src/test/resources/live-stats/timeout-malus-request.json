@@ -1,0 +1,95 @@
+{
+  "matchId": "1749132000000",
+  "teamId": 42,
+  "teamName": "Les Lynx",
+  "title": "Les Lynx vs Annecy",
+  "venue": "away",
+  "recordedAt": "2026-06-07T14:45:00.000Z",
+  "setsWon": { "mine": 1, "opp": 0 },
+  "sets": [
+    {
+      "setNumber": 1,
+      "scoreTeam": 1,
+      "scoreOpp": 1,
+      "wonBy": "mine",
+      "events": [
+        {
+          "id": "evt_1749132100000_1", "sequence": 1, "ts": 1749132100000, "team": "mine", "player": null,
+          "action": { "key": "malus", "label": "Malus", "category": "malus" },
+          "trajectory": null, "scoredFor": null, "malusAmount": 1
+        },
+        {
+          "id": "evt_1749132101000_2", "sequence": 2, "ts": 1749132101000, "team": "opp", "player": null,
+          "action": { "key": "timeout", "label": "Temps mort", "category": "neutral" },
+          "trajectory": null, "scoredFor": null
+        },
+        {
+          "id": "evt_1749132108000_3", "sequence": 3, "ts": 1749132108000, "team": "mine",
+          "player": { "id": 3, "jersey": 7, "name": "Dupont", "position": 4, "poste": "R4" },
+          "action": { "key": "attack_pt", "label": "Attaque", "category": "point" },
+          "trajectory": { "from": 4, "to": 1 }, "scoredFor": "mine"
+        },
+        {
+          "id": "evt_1749132115000_4", "sequence": 4, "ts": 1749132115000, "team": "opp",
+          "player": { "id": null, "jersey": 9, "name": "Adv #9", "position": 1, "poste": null },
+          "action": { "key": "serve_fault", "label": "Faute service", "category": "fault" },
+          "trajectory": null, "scoredFor": "mine"
+        },
+        {
+          "id": "evt_1749132122000_5", "sequence": 5, "ts": 1749132122000, "team": "mine",
+          "player": { "id": 5, "jersey": 12, "name": "Martin", "position": 1, "poste": "Passeur" },
+          "action": { "key": "ace", "label": "Ace", "category": "point" },
+          "trajectory": { "from": null, "to": 5 }, "scoredFor": "mine"
+        },
+        {
+          "id": "evt_1749132130000_6", "sequence": 6, "ts": 1749132130000, "team": "mine",
+          "player": { "id": 3, "jersey": 7, "name": "Dupont", "position": 4, "poste": "R4" },
+          "action": { "key": "attack_fault", "label": "Faute attaque", "category": "fault" },
+          "trajectory": { "from": 4, "to": 2 }, "scoredFor": "opp"
+        },
+        {
+          "id": "evt_1749132138000_7", "sequence": 7, "ts": 1749132138000, "team": "mine",
+          "player": { "id": 2, "jersey": 2, "name": "Petit", "position": 5, "poste": "Libero" },
+          "action": { "key": "good_recv", "label": "Bonne réception", "category": "neutral" },
+          "trajectory": null, "scoredFor": null
+        },
+        {
+          "id": "evt_1749132145000_8", "sequence": 8, "ts": 1749132145000, "team": "mine",
+          "player": { "id": 8, "jersey": 4, "name": "Bernard", "position": 3, "poste": "Central" },
+          "action": { "key": "block_pt", "label": "Contre", "category": "point" },
+          "trajectory": null, "scoredFor": "mine"
+        }
+      ]
+    },
+    {
+      "setNumber": 2,
+      "scoreTeam": -2,
+      "scoreOpp": 1,
+      "wonBy": null,
+      "events": [
+        {
+          "id": "evt_1749132200000_9", "sequence": 1, "ts": 1749132200000, "team": "mine", "player": null,
+          "action": { "key": "malus", "label": "Malus", "category": "malus" },
+          "trajectory": null, "scoredFor": null, "malusAmount": 2
+        },
+        {
+          "id": "evt_1749132208000_10", "sequence": 2, "ts": 1749132208000, "team": "mine",
+          "player": { "id": 2, "jersey": 2, "name": "Petit", "position": 5, "poste": "Libero" },
+          "action": { "key": "recv_fault", "label": "Réception", "category": "fault" },
+          "trajectory": null, "scoredFor": "opp"
+        },
+        {
+          "id": "evt_1749132215000_11", "sequence": 3, "ts": 1749132215000, "team": "mine",
+          "player": { "id": 3, "jersey": 7, "name": "Dupont", "position": 2, "poste": "Pointu" },
+          "action": { "key": "attack_no_pt", "label": "Attaque (sans pt)", "category": "neutral" },
+          "trajectory": { "from": 2, "to": 5 }, "scoredFor": null
+        },
+        {
+          "id": "evt_1749132222000_12", "sequence": 4, "ts": 1749132222000, "team": "mine", "player": null,
+          "action": { "key": "timeout", "label": "Temps mort", "category": "neutral" },
+          "trajectory": null, "scoredFor": null
+        }
+      ]
+    }
+  ]
+}

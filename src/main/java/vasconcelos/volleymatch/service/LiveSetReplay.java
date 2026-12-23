@@ -1,14 +1,12 @@
 package vasconcelos.volleymatch.service;
 
 import vasconcelos.volleymatch.dto.live.LiveEventDto;
+import vasconcelos.volleymatch.model.match.Side;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
-
-import static vasconcelos.volleymatch.service.LiveEventRules.MINE;
-import static vasconcelos.volleymatch.service.LiveEventRules.OPP;
 
 /**
  * Single replay of a set's score from its events, shared by the public overlay ({@link LivePublicViewService})
@@ -43,10 +41,10 @@ public final class LiveSetReplay {
     private final int startOpp;
     private final List<Point> points;
     private final List<Timeout> timeouts;
-    private final String activeTimeout;
+    private final Side activeTimeout;
 
     private LiveSetReplay(List<LiveEventDto> events, int startMine, int startOpp, List<Point> points,
-                          List<Timeout> timeouts, String activeTimeout) {
+                          List<Timeout> timeouts, Side activeTimeout) {
         this.events = Collections.unmodifiableList(events);
         this.startMine = startMine;
         this.startOpp = startOpp;
@@ -62,13 +60,13 @@ public final class LiveSetReplay {
         List<LiveEventDto> ordered = new ArrayList<>(storedEvents);
         ordered.sort(BY_SEQUENCE);
 
-        int startMine = -LiveEventRules.malusOf(ordered, MINE);
-        int startOpp = -LiveEventRules.malusOf(ordered, OPP);
+        int startMine = -LiveEventRules.malusOf(ordered, Side.mine);
+        int startOpp = -LiveEventRules.malusOf(ordered, Side.opp);
         int mine = startMine;
         int opp = startOpp;
         List<Point> points = new ArrayList<>();
         List<Timeout> timeouts = new ArrayList<>();
-        String activeTimeout = null;
+        Side activeTimeout = null;
 
         for (LiveEventDto event : ordered) {
             if (LiveEventRules.isMalus(event)) {
@@ -79,9 +77,9 @@ public final class LiveSetReplay {
             if (LiveEventRules.isTimeout(event)) {
                 timeouts.add(new Timeout(event, points.size(), mine, opp));
                 activeTimeout = event.team();
-            } else if (MINE.equals(event.scoredFor())) {
+            } else if (event.scoredFor() == Side.mine) {
                 points.add(new Point(event, ++mine, opp));
-            } else if (OPP.equals(event.scoredFor())) {
+            } else if (event.scoredFor() == Side.opp) {
                 points.add(new Point(event, mine, ++opp));
             }
         }
@@ -134,14 +132,14 @@ public final class LiveSetReplay {
     /**
      * Team that won the last point, null before the first point.
      */
-    public String lastScorer() {
+    public Side lastScorer() {
         return points.isEmpty() ? null : points.getLast().event().scoredFor();
     }
 
     /**
      * Team whose timeout is in progress (last non-malus event is a timeout), else null.
      */
-    public String activeTimeout() {
+    public Side activeTimeout() {
         return activeTimeout;
     }
 }

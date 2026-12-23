@@ -12,6 +12,7 @@ import vasconcelos.volleymatch.model.match.Match;
 import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.match.MatchLiveSetEvent;
 import vasconcelos.volleymatch.model.match.MatchResult;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.model.user.AppUser;
 import vasconcelos.volleymatch.repository.LiveSessionRepository;
 import vasconcelos.volleymatch.repository.MatchLiveSessionRepository;
@@ -54,14 +55,14 @@ class LiveScoreReplayConsistencyTest {
     void should_give_same_score_progression_in_overlay_and_analysis_when_set_is_stored_unordered() {
         LiveSetDto unorderedSet = set(1, null, List.of(
                 opponentPoint(6, 12),
-                timeout(4, "mine"),
-                malus(2, "opp", 1),
+                timeout(4, Side.mine),
+                malus(2, Side.opp, 1),
                 neutral(5, 4L, 1, "Martin"),
                 attackPoint(3, 3L, 7, "Dupont"),
                 myFault(8, 8L, 2, "Leroy"),
-                malus(1, "mine", 2),
+                malus(1, Side.mine, 2),
                 opponentFault(7, 9),
-                timeout(9, "opp")));
+                timeout(9, Side.opp)));
         LiveStatsRequest request = snapshot(List.of(unorderedSet));
 
         LiveMatchState state = overlay.computeState(request, true);

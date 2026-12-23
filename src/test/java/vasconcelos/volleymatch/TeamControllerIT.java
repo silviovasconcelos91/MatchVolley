@@ -2,8 +2,11 @@ package vasconcelos.volleymatch;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import vasconcelos.volleymatch.dto.common.ApiResponse;
 import vasconcelos.volleymatch.dto.player.CreatePlayerRequest;
@@ -41,6 +44,22 @@ class TeamControllerIT extends BaseIT {
         assertThat(team.id()).isNotNull();
         assertThat(team.name()).isEqualTo("Volley Club");
         assertThat(team.city()).isEqualTo("Paris");
+    }
+
+    /** CA-6 (MV-005): an unreadable body is a 400 in the usual envelope on any endpoint, not only live stats. */
+    @Test
+    void should_return400_envelope_when_team_body_is_malformed_or_mistyped() {
+        HttpHeaders headers = authHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        ResponseEntity<ApiResponse> malformed = restTemplate.exchange("/api/v1/teams", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"Volley", headers), ApiResponse.class);
+        ResponseEntity<ApiResponse> mistyped = restTemplate.exchange("/api/v1/players", HttpMethod.POST,
+                new HttpEntity<>("{\"name\":\"Jean\",\"roles\":[\"Libero\",\"Goal\"],\"numero\":\"seven\"}", headers),
+                ApiResponse.class);
+
+        LiveStatsControllerIT.assertBadRequestEnvelope(malformed, "Malformed JSON request body");
+        LiveStatsControllerIT.assertBadRequestEnvelope(mistyped, "Invalid value 'Goal' at roles[1]");
     }
 
     @Test

@@ -1,7 +1,9 @@
 package vasconcelos.volleymatch.config;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -16,6 +18,7 @@ import vasconcelos.volleymatch.exception.TokenExpiredException;
 
 import java.util.NoSuchElementException;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -72,6 +75,24 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ApiResponse<Void>> handleBadRequest(BadRequestException ex) {
         return error(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    /**
+     * Unreadable body (malformed JSON, wrong type, value outside a closed vocabulary such as {@code team} or
+     * {@code poste}): 400 in the usual envelope, with the JSON path and rejected value, without Java internals.
+     * <p>
+     * A chunked body over 1 MB is cut while Jackson reads it ({@code LivePayloadSizeFilter}): Spring then wraps the
+     * {@link PayloadTooLargeException} in this exception, and it must stay a 413.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException ex) {
+        PayloadTooLargeException tooLarge = JsonErrorMessages.findCause(ex, PayloadTooLargeException.class);
+        if (tooLarge != null) {
+            return handlePayloadTooLarge(tooLarge);
+        }
+        // Jackson's full message (type, path, value) stays in the logs only, as Spring's default resolver did.
+        log.warn("Unreadable request body: {}", ex.getMessage());
+        return error(HttpStatus.BAD_REQUEST, JsonErrorMessages.of(ex));
     }
 
     @ExceptionHandler(ForbiddenException.class)

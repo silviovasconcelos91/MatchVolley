@@ -7,6 +7,8 @@ import vasconcelos.volleymatch.dto.live.LiveSetDto;
 import vasconcelos.volleymatch.dto.live.LiveStatsRequest;
 import vasconcelos.volleymatch.dto.live.LiveTrajectoryDto;
 import vasconcelos.volleymatch.dto.live.SetsWonDto;
+import vasconcelos.volleymatch.model.match.ActionCategory;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.model.match.VolleyPosition;
 
 import java.time.Instant;
@@ -22,64 +24,64 @@ final class LiveSnapshotFixtures {
     }
 
     static LiveEventDto attackPoint(int sequence, long playerId, int jersey, String name) {
-        return new LiveEventDto("ev-" + sequence + "-" + jersey, sequence, 1_000L + sequence, "mine",
+        return new LiveEventDto("ev-" + sequence + "-" + jersey, sequence, 1_000L + sequence, Side.mine,
                 new LivePlayerDto(playerId, jersey, name, 4, VolleyPosition.R4),
-                new LiveActionDto("attack_pt", "Attaque", "point"),
-                new LiveTrajectoryDto(4, 1), "mine", null);
+                new LiveActionDto("attack_pt", "Attaque", ActionCategory.point),
+                new LiveTrajectoryDto(4, 1), Side.mine, null);
     }
 
     static LiveEventDto opponentPoint(int sequence, int jersey) {
-        return new LiveEventDto("ev-opp-" + sequence, sequence, 1_000L + sequence, "opp",
+        return new LiveEventDto("ev-opp-" + sequence, sequence, 1_000L + sequence, Side.opp,
                 new LivePlayerDto(null, jersey, "Adv #" + jersey, null, null),
-                new LiveActionDto("attack_pt", "Attaque", "point"),
-                null, "opp", null);
+                new LiveActionDto("attack_pt", "Attaque", ActionCategory.point),
+                null, Side.opp, null);
     }
 
     /**
      * Opponent fault: the opponent performs the action, my team takes the point.
      */
     static LiveEventDto opponentFault(int sequence, int jersey) {
-        return new LiveEventDto("ev-oppf-" + sequence, sequence, 1_000L + sequence, "opp",
+        return new LiveEventDto("ev-oppf-" + sequence, sequence, 1_000L + sequence, Side.opp,
                 new LivePlayerDto(null, jersey, "Adv #" + jersey, null, null),
-                new LiveActionDto("serve_fault", "Faute de service", "fault"),
-                null, "mine", null);
+                new LiveActionDto("serve_fault", "Faute de service", ActionCategory.fault),
+                null, Side.mine, null);
     }
 
     static LiveEventDto myFault(int sequence, long playerId, int jersey, String name) {
-        return new LiveEventDto("ev-myf-" + sequence, sequence, 1_000L + sequence, "mine",
+        return new LiveEventDto("ev-myf-" + sequence, sequence, 1_000L + sequence, Side.mine,
                 new LivePlayerDto(playerId, jersey, name, 2, VolleyPosition.Central),
-                new LiveActionDto("attack_fault", "Faute d'attaque", "fault"),
-                null, "opp", null);
+                new LiveActionDto("attack_fault", "Faute d'attaque", ActionCategory.fault),
+                null, Side.opp, null);
     }
 
     static LiveEventDto neutral(int sequence, long playerId, int jersey, String name) {
-        return new LiveEventDto("ev-n-" + sequence, sequence, 1_000L + sequence, "mine",
+        return new LiveEventDto("ev-n-" + sequence, sequence, 1_000L + sequence, Side.mine,
                 new LivePlayerDto(playerId, jersey, name, 6, VolleyPosition.Libero),
-                new LiveActionDto("good_recv", "Bonne réception", "neutral"),
+                new LiveActionDto("good_recv", "Bonne réception", ActionCategory.neutral),
                 null, null, null);
     }
 
     /**
      * Timeout called by {@code team}: no player, no trajectory, no point.
      */
-    static LiveEventDto timeout(int sequence, String team) {
+    static LiveEventDto timeout(int sequence, Side team) {
         return new LiveEventDto("ev-to-" + sequence, sequence, 1_000L + sequence, team,
                 null,
-                new LiveActionDto("timeout", "Temps mort", "neutral"),
+                new LiveActionDto("timeout", "Temps mort", ActionCategory.neutral),
                 null, null, null);
     }
 
     /**
      * Malus of {@code amount} points against {@code team} (the penalized team): no player, no trajectory, no point.
      */
-    static LiveEventDto malus(int sequence, String team, Integer amount) {
+    static LiveEventDto malus(int sequence, Side team, Integer amount) {
         return new LiveEventDto("ev-ma-" + sequence, sequence, 1_000L + sequence, team,
                 null,
-                new LiveActionDto("malus", "Malus", "malus"),
+                new LiveActionDto("malus", "Malus", ActionCategory.malus),
                 null, null, amount);
     }
 
-    static LiveSetDto set(int setNumber, String wonBy, List<LiveEventDto> events) {
+    static LiveSetDto set(int setNumber, Side wonBy, List<LiveEventDto> events) {
         return new LiveSetDto(setNumber, 0, 0, wonBy, events);
     }
 
@@ -89,12 +91,12 @@ final class LiveSnapshotFixtures {
      */
     static List<LiveSetDto> sixSetsAfterTiedSet() {
         return List.of(
-                set(1, "mine", List.of(attackPoint(1, 3L, 7, "Dupont"))),
-                set(2, "opp", List.of(opponentPoint(1, 12))),
+                set(1, Side.mine, List.of(attackPoint(1, 3L, 7, "Dupont"))),
+                set(2, Side.opp, List.of(opponentPoint(1, 12))),
                 set(3, null, List.of(attackPoint(1, 3L, 7, "Dupont"), opponentPoint(2, 12))),
-                set(4, "mine", List.of(attackPoint(1, 3L, 7, "Dupont"))),
-                set(5, "opp", List.of(opponentPoint(1, 12))),
-                set(6, null, List.of(malus(1, "opp", 1), attackPoint(2, 3L, 7, "Dupont"))));
+                set(4, Side.mine, List.of(attackPoint(1, 3L, 7, "Dupont"))),
+                set(5, Side.opp, List.of(opponentPoint(1, 12))),
+                set(6, null, List.of(malus(1, Side.opp, 1), attackPoint(2, 3L, 7, "Dupont"))));
     }
 
     /** Sets numbered 1..count, each with one point of mine. */
@@ -120,7 +122,7 @@ final class LiveSnapshotFixtures {
                 ts += 7_000L;
                 events.add(realisticEvent(seq, ts));
             }
-            sets.add(set(setNumber, "mine", events));
+            sets.add(set(setNumber, Side.mine, events));
         }
         return new LiveStatsRequest(matchId, 42L, "Les Lynx de Villeurbanne", "VSL vs Grenoble Volley Université",
                 "home", Instant.parse("2026-06-05T14:45:00.000Z"), new SetsWonDto(3, 2), sets);
@@ -134,19 +136,19 @@ final class LiveSnapshotFixtures {
     private static LiveEventDto realisticEvent(int seq, long ts) {
         String id = "ev-" + ts + "-" + Long.toString(ts * 31 + seq, 36);
         return switch (seq % 3) {
-            case 0 -> new LiveEventDto(id, seq, ts, "mine",
+            case 0 -> new LiveEventDto(id, seq, ts, Side.mine,
                     new LivePlayerDto(1_000L + seq % 12, 10 + seq % 12, "Jean-Baptiste Dupont-Moreau", 1 + seq % 6,
                             VolleyPosition.R4),
-                    new LiveActionDto("attack_pt", "Attaque gagnante", "point"),
-                    new LiveTrajectoryDto(1 + seq % 6, 1 + (seq + 2) % 6), "mine", null);
-            case 1 -> new LiveEventDto(id, seq, ts, "opp",
+                    new LiveActionDto("attack_pt", "Attaque gagnante", ActionCategory.point),
+                    new LiveTrajectoryDto(1 + seq % 6, 1 + (seq + 2) % 6), Side.mine, null);
+            case 1 -> new LiveEventDto(id, seq, ts, Side.opp,
                     new LivePlayerDto(null, 10 + seq % 12, "Adv #" + (10 + seq % 12), null, null),
-                    new LiveActionDto("attack_pt", "Attaque gagnante", "point"),
-                    new LiveTrajectoryDto(1 + seq % 6, 1 + (seq + 3) % 6), "opp", null);
-            default -> new LiveEventDto(id, seq, ts, "mine",
+                    new LiveActionDto("attack_pt", "Attaque gagnante", ActionCategory.point),
+                    new LiveTrajectoryDto(1 + seq % 6, 1 + (seq + 3) % 6), Side.opp, null);
+            default -> new LiveEventDto(id, seq, ts, Side.mine,
                     new LivePlayerDto(2_000L + seq % 12, 1 + seq % 12, "Marie-Charlotte Lefebvre", 1 + seq % 6,
                             VolleyPosition.Libero),
-                    new LiveActionDto("good_recv", "Bonne réception", "neutral"),
+                    new LiveActionDto("good_recv", "Bonne réception", ActionCategory.neutral),
                     new LiveTrajectoryDto(1 + seq % 6, 1 + (seq + 1) % 6), null, null);
         };
     }

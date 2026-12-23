@@ -1,9 +1,10 @@
 package vasconcelos.volleymatch;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -11,17 +12,19 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 import vasconcelos.volleymatch.dto.common.ApiResponse;
 import vasconcelos.volleymatch.dto.live.LiveStatsRequest;
 import vasconcelos.volleymatch.dto.live.SetsWonDto;
 import vasconcelos.volleymatch.dto.livesession.CreateLiveSessionRequest;
 import vasconcelos.volleymatch.dto.livesession.LiveSessionDto;
-import tools.jackson.databind.json.JsonMapper;
 import vasconcelos.volleymatch.dto.livesession.LiveSnapshotRequest;
 import vasconcelos.volleymatch.dto.livesession.LiveSnapshotResponse;
 import vasconcelos.volleymatch.dto.livesession.UpdateLiveSessionRequest;
 import vasconcelos.volleymatch.model.live.LiveSession;
 import vasconcelos.volleymatch.model.live.LiveSessionStatus;
+import vasconcelos.volleymatch.model.match.Side;
 import vasconcelos.volleymatch.repository.LiveSessionRepository;
 
 import java.net.URI;
@@ -160,7 +163,7 @@ class LiveSessionControllerIT extends LiveSessionITSupport {
         LiveSessionDto session = createSession(createTeam("Malus ok", authToken), false);
 
         ResponseEntity<ApiResponse<LiveSnapshotResponse>> response = putSnapshot(session, 1, snapshot(List.of(
-                set(1, null, List.of(malus(1, "mine", 2), opponentPoint(2, 12))))), authToken);
+                set(1, null, List.of(malus(1, Side.mine, 2), opponentPoint(2, 12))))), authToken);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
@@ -170,7 +173,7 @@ class LiveSessionControllerIT extends LiveSessionITSupport {
         LiveSessionDto session = createSession(createTeam("Malus amount", authToken), false);
 
         ResponseEntity<ApiResponse<LiveSnapshotResponse>> response = putSnapshot(session, 1, snapshot(List.of(
-                set(1, null, List.of(malus(1, "mine", 3))))), authToken);
+                set(1, null, List.of(malus(1, Side.mine, 3))))), authToken);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody().message()).contains("malusAmount");
@@ -181,7 +184,7 @@ class LiveSessionControllerIT extends LiveSessionITSupport {
         LiveSessionDto session = createSession(createTeam("Late malus", authToken), false);
 
         ResponseEntity<ApiResponse<LiveSnapshotResponse>> response = putSnapshot(session, 1, snapshot(List.of(
-                set(1, null, List.of(opponentPoint(1, 12), malus(2, "mine", 2))))), authToken);
+                set(1, null, List.of(opponentPoint(1, 12), malus(2, Side.mine, 2))))), authToken);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
@@ -191,7 +194,7 @@ class LiveSessionControllerIT extends LiveSessionITSupport {
         LiveSessionDto session = createSession(createTeam("Double malus", authToken), false);
 
         ResponseEntity<ApiResponse<LiveSnapshotResponse>> response = putSnapshot(session, 1, snapshot(List.of(
-                set(1, null, List.of(malus(1, "opp", 1), malus(2, "opp", 1))))), authToken);
+                set(1, null, List.of(malus(1, Side.opp, 1), malus(2, Side.opp, 1))))), authToken);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
@@ -213,6 +216,7 @@ class LiveSessionControllerIT extends LiveSessionITSupport {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    /** CA-5: a poste outside the list gets the same enveloped 400 as any other closed vocabulary (body checked). */
     @Test
     void should_return400_when_poste_is_unknown() {
         LiveSessionDto session = createSession(createTeam("Bad poste", authToken), false);
@@ -220,14 +224,86 @@ class LiveSessionControllerIT extends LiveSessionITSupport {
                 {"revision":1,"payload":{"sets":[{"setNumber":1,"events":[{"sequence":1,"team":"mine",
                 "player":{"jersey":7,"poste":"Goalkeeper"},"action":{"key":"attack_pt","category":"point"},
                 "scoredFor":"mine"}]}]}}""";
+
+        ResponseEntity<ApiResponse> response = putRawSnapshot(session, body);
+
+        LiveStatsControllerIT.assertBadRequestEnvelope(response,
+                "Invalid value 'Goalkeeper' at payload.sets[0].events[0].player.poste");
+        assertNothingStored(session);
+    }
+
+    /** CA-4 on the snapshot path: same message, the path starts at the request body root ({@code payload}). */
+    @ParameterizedTest
+    @CsvSource({
+            "team, MINE, payload.sets[0].events[0].team",
+            "scoredFor, Mine, payload.sets[0].events[0].scoredFor"})
+    void should_return400_with_path_and_keep_nothing_when_snapshot_value_is_out_of_vocabulary(
+            String field, String value, String path) {
+        LiveSessionDto session = createSession(createTeam("Bad " + field, authToken), false);
+        String event = "{\"sequence\":1,\"team\":\"mine\",\"player\":{\"jersey\":7},"
+                + "\"action\":{\"key\":\"attack_pt\",\"category\":\"point\"},\"scoredFor\":\"mine\"}";
+        String body = "{\"revision\":1,\"payload\":{\"sets\":[{\"setNumber\":1,\"events\":["
+                + event.replace("\"" + field + "\":\"mine\"", "\"" + field + "\":\"" + value + "\"") + "]}]}}";
+
+        ResponseEntity<ApiResponse> response = putRawSnapshot(session, body);
+
+        LiveStatsControllerIT.assertBadRequestEnvelope(response, "Invalid value '" + value + "' at " + path);
+        assertNothingStored(session);
+    }
+
+    @Test
+    void should_return400_with_path_when_snapshot_category_or_wonBy_is_out_of_vocabulary() {
+        LiveSessionDto session = createSession(createTeam("Bad category", authToken), false);
+
+        ResponseEntity<ApiResponse> category = putRawSnapshot(session, """
+                {"revision":1,"payload":{"sets":[{"setNumber":1,"events":[{"sequence":1,"team":"mine",
+                "player":{"jersey":7},"action":{"key":"attack_pt","category":"POINT"},"scoredFor":"mine"}]}]}}""");
+        ResponseEntity<ApiResponse> wonBy = putRawSnapshot(session, """
+                {"revision":1,"payload":{"sets":[{"setNumber":1,"wonBy":"nobody","events":[]}]}}""");
+
+        LiveStatsControllerIT.assertBadRequestEnvelope(category,
+                "Invalid value 'POINT' at payload.sets[0].events[0].action.category");
+        LiveStatsControllerIT.assertBadRequestEnvelope(wonBy, "Invalid value 'nobody' at payload.sets[0].wonBy");
+        assertNothingStored(session);
+    }
+
+    /** CA-6: wrong scalar type on the snapshot endpoint. */
+    @Test
+    void should_return400_envelope_when_snapshot_revision_has_wrong_type() {
+        LiveSessionDto session = createSession(createTeam("Bad revision", authToken), false);
+
+        ResponseEntity<ApiResponse> response = putRawSnapshot(session, "{\"revision\":\"abc\",\"payload\":{\"sets\":[]}}");
+
+        LiveStatsControllerIT.assertBadRequestEnvelope(response, "Invalid value 'abc' at revision");
+        assertNothingStored(session);
+    }
+
+    /** CA-7: a timeout is a team event; rejected on every snapshot, the stored one is kept. */
+    @Test
+    void should_return400_when_snapshot_timeout_has_player() {
+        LiveSessionDto session = createSession(createTeam("Timeout player", authToken), false);
+        String body = """
+                {"revision":1,"payload":{"sets":[{"setNumber":2,"events":[{"sequence":5,"team":"opp",
+                "player":{"jersey":7},"action":{"key":"timeout","label":"Temps mort","category":"neutral"},
+                "trajectory":null,"scoredFor":null}]}]}}""";
+
+        ResponseEntity<ApiResponse> response = putRawSnapshot(session, body);
+
+        LiveStatsControllerIT.assertBadRequestEnvelope(response, "set 2: event 5: timeout must have player null");
+        assertNothingStored(session);
+    }
+
+    private ResponseEntity<ApiResponse> putRawSnapshot(LiveSessionDto session, String body) {
         HttpHeaders headers = authHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        return restTemplate.exchange("/api/v1/live-sessions/" + session.sessionId() + "/snapshot", HttpMethod.PUT,
+                new HttpEntity<>(body, headers), ApiResponse.class);
+    }
 
-        ResponseEntity<String> response = restTemplate.exchange(
-                "/api/v1/live-sessions/" + session.sessionId() + "/snapshot", HttpMethod.PUT,
-                new HttpEntity<>(body, headers), String.class);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    private void assertNothingStored(LiveSessionDto session) {
+        LiveSession stored = liveSessionRepository.findById(session.sessionId()).orElseThrow();
+        assertThat(stored.getRevision()).isZero();
+        assertThat(stored.getSnapshot()).isNull();
     }
 
     @Test

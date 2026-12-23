@@ -27,7 +27,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.NoSuchElementException;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -39,7 +38,6 @@ public class LiveSessionService {
     static final Duration LIVE_TTL = Duration.ofHours(12);
     static final Duration ENDED_TTL = Duration.ofHours(24);
     static final int MAX_CODE_ATTEMPTS = 10;
-    private static final Set<String> VENUES = Set.of("home", "away");
     private static final int MAX_TITLE_LENGTH = 255;
 
     private final LiveSessionRepository liveSessionRepository;
@@ -183,7 +181,7 @@ public class LiveSessionService {
         if (request.title() == null || request.title().isBlank() || request.title().length() > MAX_TITLE_LENGTH) {
             throw new BadRequestException("title is required (max " + MAX_TITLE_LENGTH + " chars)");
         }
-        if (request.venue() == null || !VENUES.contains(request.venue())) {
+        if (request.venue() == null || !LiveStatsPayloadValidator.VENUES.contains(request.venue())) {
             throw new BadRequestException("venue must be 'home' or 'away'");
         }
     }

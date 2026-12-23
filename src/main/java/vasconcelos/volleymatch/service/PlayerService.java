@@ -11,6 +11,8 @@ import vasconcelos.volleymatch.dto.player.PositionStatsDto;
 import vasconcelos.volleymatch.dto.player.UpdatePlayerRequest;
 import vasconcelos.volleymatch.mapper.PlayerMapper;
 import vasconcelos.volleymatch.dto.live.LiveEventDto;
+import vasconcelos.volleymatch.model.match.ActionCategory;
+import vasconcelos.volleymatch.model.match.LiveActionKeys;
 import vasconcelos.volleymatch.model.match.MatchLiveSession;
 import vasconcelos.volleymatch.model.match.MatchLiveSetEvent;
 import vasconcelos.volleymatch.model.player.Player;
@@ -85,7 +87,7 @@ public class PlayerService {
     private List<LiveEventDto> playerEventsOf(MatchLiveSetEvent set, Long playerId) {
         if (set.getEvents() == null) return List.of();
         return set.getEvents().stream()
-                .filter(e -> "mine".equals(e.team()) && e.player() != null && playerId.equals(e.player().id()))
+                .filter(e -> LiveEventRules.isMyPlayerAction(e) && playerId.equals(e.player().id()))
                 .toList();
     }
 
@@ -95,15 +97,16 @@ public class PlayerService {
         int attackErrors = 0, serviceErrors = 0, receptions = 0, faults = 0;
         for (LiveEventDto e : events) {
             if (e.action() == null) continue;
-            if ("point".equals(e.action().category())) points++;
-            if ("fault".equals(e.action().category())) faults++;
+            if (e.action().category() == ActionCategory.point) points++;
+            if (e.action().category() == ActionCategory.fault) faults++;
+            if (e.action().key() == null) continue; // legacy row without key: counted by category only
             switch (e.action().key()) {
-                case "attack_pt" -> attackPoints++;
-                case "block_pt" -> blockPoints++;
-                case "ace" -> acePoints++;
-                case "attack_fault" -> attackErrors++;
-                case "serve_fault" -> serviceErrors++;
-                case "good_recv", "bad_recv", "recv_fault" -> receptions++;
+                case LiveActionKeys.ATTACK_PT -> attackPoints++;
+                case LiveActionKeys.BLOCK_PT -> blockPoints++;
+                case LiveActionKeys.ACE -> acePoints++;
+                case LiveActionKeys.ATTACK_FAULT -> attackErrors++;
+                case LiveActionKeys.SERVE_FAULT -> serviceErrors++;
+                case LiveActionKeys.GOOD_RECV, LiveActionKeys.BAD_RECV, LiveActionKeys.RECV_FAULT -> receptions++;
                 default -> { }
             }
         }

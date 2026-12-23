@@ -2,6 +2,8 @@ package vasconcelos.volleymatch.model.match;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -48,8 +50,9 @@ public class MatchLiveSetEvent {
     @Column(name = "score_opp", nullable = false)
     private Integer scoreOpp;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "won_by", length = 4)
-    private String wonBy;
+    private Side wonBy;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "events", columnDefinition = "jsonb")

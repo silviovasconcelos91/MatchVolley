@@ -1,0 +1,148 @@
+{
+  "title" : "Les Lynx vs Grenoble",
+  "venue" : "home",
+  "status" : "LIVE",
+  "setsWon" : {
+    "mine" : 1,
+    "opp" : 0
+  },
+  "currentSet" : {
+    "setNumber" : 2,
+    "score" : {
+      "mine" : -2,
+      "opp" : 1
+    },
+    "serving" : "opp",
+    "trajectory" : [ {
+      "mine" : -2,
+      "opp" : 0
+    }, {
+      "mine" : -2,
+      "opp" : 1
+    } ],
+    "timeouts" : {
+      "mine" : 1,
+      "opp" : 0
+    },
+    "activeTimeout" : "mine"
+  },
+  "sets" : [ {
+    "setNumber" : 1,
+    "score" : {
+      "mine" : 3,
+      "opp" : 1
+    },
+    "wonBy" : "mine"
+  }, {
+    "setNumber" : 2,
+    "score" : {
+      "mine" : -2,
+      "opp" : 1
+    },
+    "wonBy" : null
+  } ],
+  "lastPoints" : [ {
+    "sequence" : 2,
+    "setNumber" : 2,
+    "scoredFor" : "opp",
+    "scoreAfter" : {
+      "mine" : -2,
+      "opp" : 1
+    },
+    "team" : "mine",
+    "player" : {
+      "jersey" : 2,
+      "name" : "Petit"
+    },
+    "action" : {
+      "key" : "recv_fault",
+      "label" : "Réception",
+      "category" : "fault"
+    }
+  }, {
+    "sequence" : 8,
+    "setNumber" : 1,
+    "scoredFor" : "mine",
+    "scoreAfter" : {
+      "mine" : 3,
+      "opp" : 1
+    },
+    "team" : "mine",
+    "player" : {
+      "jersey" : 4,
+      "name" : "Bernard"
+    },
+    "action" : {
+      "key" : "block_pt",
+      "label" : "Contre",
+      "category" : "point"
+    }
+  }, {
+    "sequence" : 6,
+    "setNumber" : 1,
+    "scoredFor" : "opp",
+    "scoreAfter" : {
+      "mine" : 2,
+      "opp" : 1
+    },
+    "team" : "mine",
+    "player" : {
+      "jersey" : 7,
+      "name" : "Dupont"
+    },
+    "action" : {
+      "key" : "attack_fault",
+      "label" : "Faute attaque",
+      "category" : "fault"
+    }
+  }, {
+    "sequence" : 5,
+    "setNumber" : 1,
+    "scoredFor" : "mine",
+    "scoreAfter" : {
+      "mine" : 2,
+      "opp" : 0
+    },
+    "team" : "mine",
+    "player" : {
+      "jersey" : 12,
+      "name" : "Martin"
+    },
+    "action" : {
+      "key" : "ace",
+      "label" : "Ace",
+      "category" : "point"
+    }
+  }, {
+    "sequence" : 4,
+    "setNumber" : 1,
+    "scoredFor" : "mine",
+    "scoreAfter" : {
+      "mine" : 1,
+      "opp" : 0
+    },
+    "team" : "opp",
+    "player" : {
+      "jersey" : 9,
+      "name" : null
+    },
+    "action" : {
+      "key" : "serve_fault",
+      "label" : "Faute service",
+      "category" : "fault"
+    }
+  } ],
+  "topScorers" : [ {
+    "jersey" : 4,
+    "name" : "Bernard",
+    "points" : 1
+  }, {
+    "jersey" : 7,
+    "name" : "Dupont",
+    "points" : 1
+  }, {
+    "jersey" : 12,
+    "name" : "Martin",
+    "points" : 1
+  } ]
+}
